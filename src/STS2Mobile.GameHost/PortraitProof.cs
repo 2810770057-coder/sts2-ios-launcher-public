@@ -94,6 +94,9 @@ internal static partial class PortraitProof
                 case "phone-notes":
                     await RunPhoneNotesAsync(tree, game);
                     break;
+                case "steam-lobby":
+                    await RunSteamLobbyAsync();
+                    break;
                 default:
                     GD.Print($"Portrait proof unknown mode: {mode}");
                     return;
@@ -883,28 +886,25 @@ internal static partial class PortraitProof
         Type modifierModelType = sts2.GetType("MegaCrit.Sts2.Core.Models.ModifierModel", throwOnError: true)!;
         Type gameModeType = sts2.GetType("MegaCrit.Sts2.Core.Runs.GameMode", throwOnError: true)!;
 
-        object unlockState = typeof(SaveManager).GetMethod("GenerateUnlockStateFromProgress")!.Invoke(SaveManager.Instance, null)!;
         var characters = ((IEnumerable)modelDbType.GetProperty("AllCharacters")!.GetValue(null)!).Cast<object>().ToList();
         object character = characters[Math.Clamp(characterIndex, 0, characters.Count - 1)];
 
-        MethodInfo createPlayer = playerType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .First(m => m.Name == "CreateForNewRun" && m.GetParameters().Length == 3);
-        object player = createPlayer.Invoke(null, [character, unlockState, 1UL])!;
-        playerType.GetProperty("Gold")!.SetValue(player, 1420);
-
-        if (fivePotions || addThreePotions)
+        void Equip(object player, int slotsAscensionTakes, bool silent)
         {
+            playerType.GetProperty("Gold")!.SetValue(player, 1420);
+            if (!fivePotions && !addThreePotions) return;
+
             int currentMax = (int)(playerType.GetProperty("MaxPotionCount")?.GetValue(player) ?? 3);
-            int targetPreAscensionMax = fivePotions ? 5 : 4; // Ascension 10 subtracts 1 potion slot during InitializeNewRun.
-            if (currentMax < targetPreAscensionMax)
-                playerType.GetMethod("AddToMaxPotionCount")!.Invoke(player, [targetPreAscensionMax - currentMax]);
+            int targetMax = (fivePotions ? 4 : 3) + slotsAscensionTakes;
+            if (currentMax < targetMax)
+                playerType.GetMethod("AddToMaxPotionCount")!.Invoke(player, [targetMax - currentMax]);
 
             var potions = ((IEnumerable)modelDbType.GetProperty("AllPotions")!.GetValue(null)!).Cast<object>().Take(3).ToList();
             MethodInfo addPotion = playerType.GetMethod("AddPotionInternal")!;
             foreach (object canonical in potions)
             {
                 object mutable = canonical.GetType().GetMethod("ToMutable")!.Invoke(canonical, null)!;
-                addPotion.Invoke(player, [mutable, -1, true]);
+                addPotion.Invoke(player, [mutable, -1, silent]);
             }
         }
 
@@ -913,8 +913,25 @@ internal static partial class PortraitProof
         object standardMode = Enum.ToObject(gameModeType, 1);
 
         MethodInfo startRun = typeof(NGame).GetMethod("StartNewSingleplayerRun")!;
-        var runTask = (Task)startRun.Invoke(game, [player, false, acts, emptyModifiers, "PORTRAIT21B", standardMode, false, 10, null])!;
-        await runTask;
+        object player;
+        if (startRun.GetParameters()[0].ParameterType == playerType)
+        {
+            object unlockState = typeof(SaveManager).GetMethod("GenerateUnlockStateFromProgress")!.Invoke(SaveManager.Instance, null)!;
+            MethodInfo createPlayer = playerType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .First(m => m.Name == "CreateForNewRun" && m.GetParameters().Length == 3);
+            player = createPlayer.Invoke(null, [character, unlockState, 1UL])!;
+            Equip(player, slotsAscensionTakes: 1, silent: true); // Ascension 10 takes a potion slot during InitializeNewRun.
+            await (Task)startRun.Invoke(game, [player, false, acts, emptyModifiers, "PORTRAIT21B", standardMode, false, 10, null])!;
+        }
+        else
+        {
+            // Older builds take the character and make the run's player themselves, so it is equipped after the start.
+            var runTask = (Task)startRun.Invoke(game, [character, false, acts, emptyModifiers, "PORTRAIT21B", standardMode, 10, null])!;
+            await runTask;
+            object runState = runTask.GetType().GetProperty("Result")!.GetValue(runTask)!;
+            player = ((IEnumerable)runState.GetType().GetProperty("Players")!.GetValue(runState)!).Cast<object>().First();
+            Equip(player, slotsAscensionTakes: 0, silent: false);
+        }
         await WaitFramesAsync(tree, 60);
 
         if (fivePotions)

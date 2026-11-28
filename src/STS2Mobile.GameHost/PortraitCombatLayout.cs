@@ -1461,7 +1461,7 @@ internal sealed class PortraitCombatLayout
         /// <summary>The game's layout call failed for this creature: its health display stays as the game draws it.</summary>
         public bool StateDisplayLayoutFailed { get; private set; }
 
-        /// <summary>The creature's parts drawn larger in portrait: its health display and what that holds, its hit box and its intents.</summary>
+        /// <summary>The creature's parts drawn larger in portrait combat: its health display and what that holds, its hit box and its intents.</summary>
         public readonly Control? Display, Hitbox, Intents, Nameplate, HpBar, HpBarHitbox, PowerContainer;
 
         private CreatureDesktopState(Control creature, CombatReflection refl)

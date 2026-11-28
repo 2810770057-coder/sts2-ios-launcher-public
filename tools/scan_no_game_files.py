@@ -49,11 +49,9 @@ MAIN_PACK_ALLOWED = (
     "addons/spine/spine_godot_extension.gdextension",
     "icon.png",
     "icon.png.import",
-    # The launcher's three typefaces, under the SIL Open Font License, with their licences (src/STS2Mobile.FullGame/fonts).
-    "fonts/Grenze.ttf.import",
+    # The launcher's two typefaces, under the SIL Open Font License, with their licences (src/STS2Mobile.FullGame/fonts).
     "fonts/AtkinsonHyperlegibleNext.ttf.import",
     "fonts/AtkinsonHyperlegibleMono.ttf.import",
-    ".godot/imported/Grenze.ttf-*.fontdata",
     ".godot/imported/AtkinsonHyperlegibleNext.ttf-*.fontdata",
     ".godot/imported/AtkinsonHyperlegibleMono.ttf-*.fontdata",
     "fonts/*-OFL.txt",

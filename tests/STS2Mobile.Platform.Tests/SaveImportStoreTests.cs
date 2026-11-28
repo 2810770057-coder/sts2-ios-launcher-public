@@ -285,6 +285,44 @@ public sealed class SaveImportStoreTests : IDisposable
         Assert.Throws<InvalidDataException>(() => _imports.BackUpCloud(Account, [Save("profile.save", "a"), Save("profile.save", "b")], at));
     }
 
+    [Fact]
+    public void SummarizesStandardAndModdedSavesSeparatelyExcludingModSidecars()
+    {
+        Put($"steam/{Account}/modded/profile1/saves/progress.save", "newer modded progress");
+        Put($"steam/{Account}/modded/quickmatch_voice.json", "sidecar");
+        File.SetLastWriteTimeUtc(Path.Combine(_sandbox, $"steam/{Account}/profile1/saves/progress.save"), new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(Path.Combine(_sandbox, $"steam/{Account}/profile1/saves/current_run.save"), new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(Path.Combine(_sandbox, $"steam/{Account}/modded/profile1/saves/progress.save"), new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+
+        var modded = _imports.ListSaves(Account, SaveSetKind.Modded);
+        Assert.Equal(["profile1/saves/progress.save"], modded.Select(file => file.Name));
+        Assert.Equal(Bytes("newer modded progress"), _imports.ReadSave(Account, "profile1/saves/progress.save", SaveSetKind.Modded));
+        Assert.Throws<ArgumentException>(() => _imports.ReadSave(Account, "quickmatch_voice.json", SaveSetKind.Modded));
+
+        var summary = _imports.SummarizeLocal(Account);
+        Assert.Equal(2, summary.Standard.Files);
+        Assert.Equal(1, summary.Modded.Files);
+        Assert.False(summary.ModdedMatchesStandard);
+        Assert.True(summary.ModdedIsNewer);
+    }
+
+    [Fact]
+    public void SameSecondBackupsDoNotCollide()
+    {
+        var at = new DateTime(2026, 11, 2, 9, 0, 0, DateTimeKind.Utc);
+        string first = _imports.BackUpCloud(Account, [Save("profile.save", "a")], at);
+        string second = _imports.BackUpCloud(Account, [Save("profile.save", "b")], at);
+        Assert.NotEqual(first, second);
+        Assert.True(Directory.Exists(first));
+        Assert.True(Directory.Exists(second));
+    }
+
+    [Theory]
+    [InlineData(@"user://profile1\saves\progress.save", "profile1/saves/progress.save")]
+    [InlineData(@"./profile1\saves\prefs.save", "profile1/saves/prefs.save")]
+    public void NormalizesCloudPathSeparatorsAndPrefixes(string raw, string expected) =>
+        Assert.Equal(expected, SaveImportStore.NormalizeCloudPath(raw));
+
     private string StageCloudSaves() => Stage("20261010T000000Z", Account,
         ("profile.save", "p", "p"),
         ("profile2/saves/progress.save", "cloud progress", "cloud progress"),

@@ -30,18 +30,26 @@ class GameAssemblyHookTests(unittest.TestCase):
         """)
         source = cls.folder / "hook.c"
         source.write_text('''
+            #include <stdio.h>
             #include <stdlib.h>
             #include <string.h>
             static const char *test_home;
-            static const char *test_mods;
             static char *test_getenv(const char *key) {
-                return (char *)(strcmp(key, "HOME") == 0 ? test_home : test_mods);
+                return strcmp(key, "HOME") == 0 ? (char *)test_home : getenv(key);
             }
             #define getenv test_getenv
             #include "game_assembly_hook.c"
+            #undef getenv
             int main(int argc, char **argv) {
                 test_home = argv[1];
-                test_mods = strcmp(argv[2], "unset") == 0 ? NULL : argv[2];
+                if (strcmp(argv[2], "unset") == 0)
+                    unsetenv("STS2_MODS");
+                else
+                    setenv("STS2_MODS", argv[2], 1);
+                unsetenv("DOTNET_MODIFIABLE_ASSEMBLIES");
+                sts2_install_game_assembly_hook();
+                const char *modifiable = getenv("DOTNET_MODIFIABLE_ASSEMBLIES");
+                fprintf(stderr, "mods=%s modifiable=%s", getenv("STS2_MODS"), modifiable ? modifiable : "unset");
                 MonoAssemblyName name = { argv[3] };
                 return installed(&name, NULL, NULL) ? 0 : 2;
             }
@@ -67,6 +75,24 @@ class GameAssemblyHookTests(unittest.TestCase):
         return subprocess.run([str(self.executable), str(self.home), mode, name],
                               capture_output=True, text=True)
 
+    def saved_choice(self, text):
+        launcher = self.home / "Documents/launcher"
+        launcher.mkdir(parents=True)
+        (launcher / "mods-enabled").write_text(text)
+
+    def test_saved_choice_on_maps_woven_assembly_and_allows_updates(self):
+        self.saved_choice("1\n")
+        result = self.load("unset")
+        self.assertEqual(result.stdout.strip(), str(self.game / "sts2.dll"))
+        self.assertEqual(result.stderr, "mods=1 modifiable=debug")
+
+    def test_launch_value_wins_over_the_saved_choice(self):
+        self.saved_choice("1\n")
+        (self.game / "sts2.unmodded.dll").write_bytes(b"plain")
+        result = self.load("0")
+        self.assertEqual(result.stdout.strip(), str(self.game / "sts2.unmodded.dll"))
+        self.assertEqual(result.stderr, "mods=0 modifiable=unset")
+
     def test_off_and_default_map_plain_assembly(self):
         (self.game / "sts2.unmodded.dll").write_bytes(b"plain")
         for mode in ("unset", "0", "invalid"):
@@ -74,11 +100,13 @@ class GameAssemblyHookTests(unittest.TestCase):
                 result = self.load(mode)
                 self.assertEqual(result.returncode, 0)
                 self.assertEqual(result.stdout.strip(), str(self.game / "sts2.unmodded.dll"))
+                self.assertEqual(result.stderr, "mods=0 modifiable=unset")
 
     def test_on_maps_woven_assembly(self):
         result = self.load("1")
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.strip(), str(self.game / "sts2.dll"))
+        self.assertEqual(result.stderr, "mods=1 modifiable=debug")
 
     def test_missing_plain_never_falls_back_to_woven(self):
         result = self.load("0")

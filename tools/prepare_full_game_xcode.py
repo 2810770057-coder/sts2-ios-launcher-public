@@ -28,6 +28,8 @@ APP_ICON = "AppIcon-1024.png"
 UNUSED_PURPOSE_KEYS = ("NSCameraUsageDescription", "NSPhotoLibraryUsageDescription")
 MICROPHONE_KEY = "NSMicrophoneUsageDescription"
 MICROPHONE_PURPOSE = "Mods can use the microphone for voice chat with other players."
+FACE_ID_KEY = "NSFaceIDUsageDescription"
+FACE_ID_PURPOSE = "Face ID unlocks your Steam sign-in before the app uses Steam."
 
 # Host-owned native sources under src/STS2Mobile.FullGame/native that the app must define.
 NATIVE_SOURCES = ("fmod_static_plugins.cpp",)
@@ -43,12 +45,15 @@ NATIVE_UNITS = {
     "setup_overlay.mm": ("BFFFFFFFFFFFFFFFFFFFFFFF", "C00000000000000000000000", "sourcecode.cpp.objcpp"),
     "voice_audio.mm": ("C11111111111111111111111", "C22222222222222222222222", "sourcecode.cpp.objcpp"),
     "gpu_watch.mm": ("C33333333333333333333333", "C44444444444444444444444", "sourcecode.cpp.objcpp"),
+    "app_version.mm": ("C55555555555555555555555", "C66666666666666666666666", "sourcecode.cpp.objcpp"),
+    "haptics.mm": ("C77777777777777777777777", "C88888888888888888888888", "sourcecode.cpp.objcpp"),
+    "file_share.mm": ("C99999999999999999999999", "CAAAAAAAAAAAAAAAAAAAAAAA", "sourcecode.cpp.objcpp"),
 }
 PHASE_FILES = {"Sources": NATIVE_UNITS}
 # iOS 27 stops an app built with its SDK during launch unless it uses the scene life cycle. The class
 # is defined in native/scene_lifecycle.mm and moves the engine's window onto the scene.
 SCENE_DELEGATE_CLASS = "STS2SceneDelegate"
-EXPORT_PROFILE = "godot-4.5.1-ios-full-game-export-v9"
+EXPORT_PROFILE = "godot-4.5.1-ios-full-game-export-v10"
 TRANSFORMATIONS = [
     "Persist the full-game startup log; verbose engine logging only on request.",
     "Use a plain launch screen and a single opaque asset-catalog icon.",
@@ -60,6 +65,9 @@ TRANSFORMATIONS = [
     "Adopt the scene life cycle iOS 27 requires; the scene delegate takes over the engine window.",
     'Compile the Files picker behind the Mods screen\'s "Add mod from Files" button.',
     "Compile voice audio for imported mods and describe microphone access.",
+    "Compile the app version reader for the launcher's About screen.",
+    "Compile native iOS haptics feedback for launcher interactions.",
+    "Offer the app in Open In and the Share Sheet for .zip files, imported as mods.",
 ]
 
 
@@ -206,6 +214,7 @@ def fill_purpose_strings(properties: dict) -> None:
     for key in UNUSED_PURPOSE_KEYS:
         properties.pop(key, None)
     properties[MICROPHONE_KEY] = MICROPHONE_PURPOSE
+    properties[FACE_ID_KEY] = FACE_ID_PURPOSE
 
 
 def keep_exported_symbols(text: str) -> str:
@@ -243,6 +252,28 @@ def adopt_scene_lifecycle(properties: dict) -> None:
     if existing is not None and existing != manifest:
         raise ValueError("The export already declares a different scene manifest")
     properties["UIApplicationSceneManifest"] = manifest
+
+
+ZIP_DOCUMENT_TYPE = {
+    "CFBundleTypeName": "Mod archive",
+    "CFBundleTypeRole": "Viewer",
+    # Offered in Open In and the Share Sheet, never made the default app for .zip files.
+    "LSHandlerRank": "Alternate",
+    "LSItemContentTypes": ["public.zip-archive"],
+}
+
+
+def accept_zip_documents(properties: dict) -> None:
+    """Let iOS hand the app a .zip, which the scene delegate passes to the mod importer.
+
+    iOS copies the file into the app rather than letting it open the original in place."""
+    existing = properties.get("CFBundleDocumentTypes")
+    if existing is not None and existing != [ZIP_DOCUMENT_TYPE]:
+        raise ValueError("The export already declares document types")
+    if properties.get("LSSupportsOpeningDocumentsInPlace") is True:
+        raise ValueError("The export opens documents in place")
+    properties["CFBundleDocumentTypes"] = [ZIP_DOCUMENT_TYPE]
+    properties["LSSupportsOpeningDocumentsInPlace"] = False
 
 
 def add_native_source(name: str) -> None:
@@ -288,6 +319,7 @@ def prepare() -> None:
     text = use_app_store_launch_packaging(text, properties)
     fill_purpose_strings(properties)
     adopt_scene_lifecycle(properties)
+    accept_zip_documents(properties)
     text = keep_exported_symbols(text)
     text = add_host_files(text)
     settings = local_settings()

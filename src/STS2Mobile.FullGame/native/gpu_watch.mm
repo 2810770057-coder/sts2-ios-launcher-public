@@ -1,8 +1,8 @@
 // Watches for the two ways the picture can freeze while the music plays on, and gives the player a way out of the first.
 //
 // 1. The GPU stops taking the game's work. The phone files gpuEvent reports for the game ("BIF0 page fault", "MMU interrupt"),
-//    after which iOS can refuse the process's command buffers: the main loop carries on and nothing new reaches the screen
-//   . Every command buffer the engine makes gets a completion handler here, which
+//    after which iOS can refuse the process's command buffers: the main loop carries on and nothing new reaches the screen.
+//    Every command buffer the engine makes gets a completion handler here, which
 //    counts the ones that end in an error. When errors keep coming with none completing cleanly for a few seconds while the app is
 //    in front, the UIKit screen of native/setup_overlay.mm (drawn by the system, not the engine's queue) says so and offers to
 //    close the app.

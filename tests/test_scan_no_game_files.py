@@ -45,6 +45,27 @@ class ScanTests(unittest.TestCase):
     def test_a_host_only_app_passes(self):
         self.assertEqual(scan.scan(self.ipa()), [])
 
+    def test_only_bundled_atkinson_fonts_are_allowed_in_main_pack(self):
+        atkinson = {
+            "fonts/AtkinsonHyperlegibleNext.ttf.import": b"imp",
+            "fonts/AtkinsonHyperlegibleMono.ttf.import": b"imp",
+            ".godot/imported/AtkinsonHyperlegibleNext.ttf-abc.fontdata": b"font",
+            ".godot/imported/AtkinsonHyperlegibleMono.ttf-def.fontdata": b"font",
+        }
+        self.assertEqual(scan.scan(self.ipa(pack_files=HOST_FILES | atkinson)), [])
+        retired = {
+            "fonts/Grenze.ttf.import": b"imp",
+            ".godot/imported/Grenze.ttf-abc.fontdata": b"font",
+        }
+        problems = scan.scan(self.ipa(pack_files=HOST_FILES | retired))
+        self.assertEqual(
+            problems,
+            [
+                "the main pack has .godot/imported/Grenze.ttf-abc.fontdata",
+                "the main pack has fonts/Grenze.ttf.import",
+            ],
+        )
+
     def test_a_game_assembly_anywhere_fails(self):
         problems = scan.scan(self.ipa(others={"Payload/FullGame.app/Frameworks/x/sts2.dll": b"code"}))
         self.assertEqual(len(problems), 1)
