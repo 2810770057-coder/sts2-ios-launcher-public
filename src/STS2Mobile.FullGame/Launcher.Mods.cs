@@ -73,7 +73,7 @@ public partial class Launcher
     {
         _view.Step = null;
         _settled = true;
-        _onWorkshop = false;
+        LeaveSubScreens();
         _workshopItem = null;
         bool enabled = ModLaunchSettings.Read(LauncherFolder);
         try
@@ -183,7 +183,7 @@ public partial class Launcher
 
     private void PickMod()
     {
-        if (_modPicking || _modInstalling) return;
+        if (_modPicking || _modInstalling || _savePicking || _saveImporting) return;
         _view.SetNotice(null);
         if (!FilesPicker.Open())
         {
@@ -197,13 +197,28 @@ public partial class Launcher
     /// The launcher is on a screen the player can leave, with nothing under way, so a zip from Open In or the Share Sheet can be imported
     /// now. Until then it waits in <c>native/mod_import.mm</c>; once the game is running, the game's Mods screen flow takes it.
     /// </summary>
-    private bool TakesIncomingMods => _settled && !_gameStarted && _attempt == null && _workshopAttempt == null && !_modInstalling && FilesPicker.Available;
+    private bool TakesIncomingMods => _settled && !_gameStarted && _attempt == null && _workshopAttempt == null && !_modInstalling && !_savePicking && !_saveImporting && FilesPicker.Available;
 
     public override void _Process(double delta)
     {
-        if (!_modPicking && !TakesIncomingMods) return;
+        PollAppearance(delta);
+        if (!_modPicking && !_savePicking && !TakesIncomingMods) return;
         var result = FilesPicker.Poll(out string? path);
         if (result == FilesPickerResult.Nothing) return;
+        if (_savePicking)
+        {
+            _savePicking = false;
+            if (result == FilesPickerResult.Picked)
+            {
+                RunAsync(null, "", _ => Task.CompletedTask, attempt => ImportSavesAsync(path!, attempt)).FireAndForget("Import saves");
+            }
+            else if (result == FilesPickerResult.Failed)
+            {
+                _view.SetNotice(Notice.Failure("Saves not imported", "The chosen file could not be read. Try choosing it again."));
+                OpenBackupsAsync(preserveNotice: true).FireAndForget("Save backups");
+            }
+            return;
+        }
         bool picking = _modPicking;
         _modPicking = false;
         if (result == FilesPickerResult.Picked)

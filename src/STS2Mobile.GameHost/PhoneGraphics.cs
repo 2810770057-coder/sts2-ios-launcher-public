@@ -25,6 +25,7 @@ public sealed partial class PhoneGraphics : Node
     private static readonly string[] PresetChoices = ["Off", "Balanced", "Maximum"];
     private static readonly string[] PresetChoicesWithCustom = [.. PresetChoices, "Custom"];
     private static readonly string[] ResolutionChoices = ["100%", "83%", "67%"];
+    private static readonly string[] ScreenFitChoices = ["Safe Area", "Full Screen"];
     private static readonly string[] OffOn = ["Off", "On"];
     private readonly HashSet<int> _touches = new();
     private readonly List<PhoneOptionPaginator> _rows = new();
@@ -46,6 +47,8 @@ public sealed partial class PhoneGraphics : Node
     private NSettingsPanel? _activeGraphicsPanel;
     private Control? _portraitDefaultRow;
     private Control? _portraitDefaultDivider;
+    private Control? _screenFitRow;
+    private Control? _screenFitDivider;
 
     public override void _Ready()
     {
@@ -53,15 +56,12 @@ public sealed partial class PhoneGraphics : Node
         try
         {
             _path = ProjectSettings.GlobalizePath(SettingsPath);
-            _settings = PhoneGraphicsSettings.Load(_path);
-            // Landscape is locked initially unless both Portrait Mode and Set Portrait as Default were chosen.
-            if (!_settings.StartInPortrait && _settings.PortraitMode)
-                _settings = _settings.WithPortraitMode(false);
+            _settings = PhoneGraphicsSettings.Load(_path).NormalizeForGameLaunch();
+            SafeAreaCanvas.SetScreenFit(_settings.ScreenFit);
             _appliedFactor = DevicePower.RenderScale();
             GD.Print("Phone graphics: ", _settings.Describe(_appliedFactor));
             GetTree().Root.WindowInput += OnWindowInput;
             GetTree().NodeAdded += OnNodeAdded;
-            _portraitLayout.Attach(GetTree(), _settings.StartInPortrait);
             _touchCards.Attach(GetTree());
             _touchScroll.Attach(GetTree());
             GetTree().ProcessFrame += OnTouchFrame;
@@ -77,7 +77,12 @@ public sealed partial class PhoneGraphics : Node
         _portraitLayout.Detach();
         _touchCards.Detach();
         _touchScroll.Detach();
-        GetTree().ProcessFrame -= OnTouchFrame;
+        if (GetTree() is { } tree)
+        {
+            if (IsInstanceValid(tree.Root)) tree.Root.WindowInput -= OnWindowInput;
+            tree.NodeAdded -= OnNodeAdded;
+            tree.ProcessFrame -= OnTouchFrame;
+        }
     }
 
     // Hand cards under a finger and hover tips kept on screen; cards, relics and shop items taken only after a
@@ -104,21 +109,23 @@ public sealed partial class PhoneGraphics : Node
     {
         try
         {
-            // The imported desktop settings say 2x MSAA, but the game only applies MSAA when the row is
-            // changed, never at launch, so the phone has always drawn without it. Make the row say so
-            // once; a later choice by the player is kept.
-            if (!_settings.MsaaCleared)
-            {
-                SaveManager.Instance.SettingsSave.Msaa = 0;
-                SaveManager.Instance.SaveSettings();
-                Store(_settings with { MsaaCleared = true });
-            }
-            else if (PhoneGraphicsSettings.Load(_path) != _settings)
-            {
-                // Persist normalized Landscape start when Portrait Mode had been left on without Set Portrait as Default.
-                _settings.Save(_path);
-            }
+            // Reload from disk so changes made on the launcher's Settings screen after _Ready() take effect
+            // rather than being overwritten. The imported desktop settings say 2x MSAA, which the phone never
+            // applies at launch, so clear that row once while preserving any later player choice.
+            PhoneGraphicsSettings previous = _settings;
+            _settings = PhoneGraphicsSettings.PrepareForGameStart(
+                _path,
+                () =>
+                {
+                    SaveManager.Instance.SettingsSave.Msaa = 0;
+                    SaveManager.Instance.SaveSettings();
+                },
+                error => GD.PushError("Phone graphics not saved: " + error.Message));
+            SafeAreaCanvas.SetScreenFit(_settings.ScreenFit);
+            if (_settings != previous) GD.Print("Phone graphics: ", _settings.Describe(_appliedFactor));
             _gameRunning = true;
+            _portraitLayout.Attach(GetTree(), _settings.StartInPortrait);
+            _portraitLayout.SyncLandscapeCanvas();
             _portraitLayout.ApplyImmediate();
         }
         catch (Exception error)
@@ -152,6 +159,7 @@ public sealed partial class PhoneGraphics : Node
         {
             _focused = true;
             _lastTouch = Now();
+            _portraitLayout.SyncLandscapeCanvas();
         }
     }
 
@@ -225,7 +233,7 @@ public sealed partial class PhoneGraphics : Node
                 choice =>
                 {
                     Store(_settings.WithPortraitMode(choice == 1));
-                    RefreshPortraitDefaultRow();
+                    RefreshOrientationRows();
                     if (!_settings.PortraitMode) _hoverTips.Release();
                     _portraitLayout.Apply(GetTree(), _settings.PortraitMode);
                     if (_settings.PortraitMode) AdoptOpenScreens();
@@ -236,6 +244,16 @@ public sealed partial class PhoneGraphics : Node
                 choice => Store(_settings.WithPortraitDefault(choice == 1)),
                 out _, out _portraitDefaultRow, out _portraitDefaultDivider,
                 indentLeft: 44, subtitle: "Launch directly in Portrait when opening the game.");
+            index = AddRow(content, template, divider, index, "Screen Fit", () => ScreenFitChoices,
+                () => _settings.ScreenFit == ScreenFit.FullScreen ? 1 : 0,
+                choice =>
+                {
+                    ScreenFit fit = choice == 1 ? ScreenFit.FullScreen : ScreenFit.SafeArea;
+                    Store(_settings with { ScreenFit = fit });
+                    _portraitLayout.ApplyScreenFit(fit);
+                },
+                out _, out _screenFitRow, out _screenFitDivider,
+                subtitle: "Landscape only. Safe Area clears the notch; Full Screen fills the display.");
             index = AddRow(content, template, divider, index, "Battery Saver",
                 () => _settings.Preset == BatteryPreset.Custom ? PresetChoicesWithCustom : PresetChoices,
                 () => (int)_settings.Preset, choice => Store(_settings.WithPreset((BatteryPreset)choice)), out _, out _, out _);
@@ -245,7 +263,7 @@ public sealed partial class PhoneGraphics : Node
                 () => _settings.LowerIdleFrameRate ? 1 : 0, choice => Store(_settings with { LowerIdleFrameRate = choice == 1 }), out _, out _, out _);
             AddRow(content, template, divider, index, "Cool Down When Hot", () => OffOn,
                 () => _settings.CoolDownWhenHot ? 1 : 0, choice => Store(_settings with { CoolDownWhenHot = choice == 1 }), out _, out _, out _);
-            RefreshPortraitDefaultRow();
+            RefreshOrientationRows();
             _portraitLayout.ApplyImmediate();
             // The panel sizes its scroll area and builds controller navigation in its own _Ready.
             panel.Call(NSettingsPanel.MethodName.RefreshSize);
@@ -258,11 +276,13 @@ public sealed partial class PhoneGraphics : Node
         }
     }
 
-    private void RefreshPortraitDefaultRow()
+    private void RefreshOrientationRows()
     {
-        bool show = _settings.PortraitMode;
-        if (_portraitDefaultRow != null && IsInstanceValid(_portraitDefaultRow)) _portraitDefaultRow.Visible = show;
-        if (_portraitDefaultDivider != null && IsInstanceValid(_portraitDefaultDivider)) _portraitDefaultDivider.Visible = show;
+        bool portrait = _settings.PortraitMode;
+        if (_portraitDefaultRow != null && IsInstanceValid(_portraitDefaultRow)) _portraitDefaultRow.Visible = portrait;
+        if (_portraitDefaultDivider != null && IsInstanceValid(_portraitDefaultDivider)) _portraitDefaultDivider.Visible = portrait;
+        if (_screenFitRow != null && IsInstanceValid(_screenFitRow)) _screenFitRow.Visible = !portrait;
+        if (_screenFitDivider != null && IsInstanceValid(_screenFitDivider)) _screenFitDivider.Visible = !portrait;
         if (_activeGraphicsPanel != null && IsInstanceValid(_activeGraphicsPanel) && _activeGraphicsPanel.IsNodeReady())
         {
             _activeGraphicsPanel.Call(NSettingsPanel.MethodName.RefreshSize);

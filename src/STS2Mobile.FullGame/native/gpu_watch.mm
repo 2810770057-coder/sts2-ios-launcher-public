@@ -10,9 +10,9 @@
 //    second and notes when the beats stop and start again.
 //
 // Both go to Documents/watch.log, written from here and flushed at once, so the lines survive a stalled main thread and a relaunch.
-// The previous launch's game log is kept as Documents/full-game-previous.log, since the engine overwrites the log as it
-// starts and a frozen run is usually followed by a relaunch. The name must not begin with "full-game-startup": the engine's log
-// rotation deletes files with that start as old backups.
+// The previous launch's log is kept as Documents/full-game-previous.log, and when that launch actually started the game (marked by
+// Documents/game-launch-active) a copy is also kept as Documents/full-game-last-game.log so launcher-only opens do not overwrite it.
+// Neither name begins with "full-game-startup": the engine's log rotation deletes files with that start as old backups.
 //
 // STS2_GPU_FAULT_TEST=1 treats every command buffer as failed from 60 s after launch (the main menu is up by then), to see the screen with nobody there.
 #import <Metal/Metal.h>
@@ -73,12 +73,28 @@ static void STS2OpenLogs(void) {
 	NSFileManager *files = NSFileManager.defaultManager;
 	NSString *log = [documents stringByAppendingPathComponent:@"full-game-startup.log"];
 	NSString *previous = [documents stringByAppendingPathComponent:@"full-game-previous.log"];
+	NSString *lastGame = [documents stringByAppendingPathComponent:@"full-game-last-game.log"];
+	NSString *gameMarker = [documents stringByAppendingPathComponent:@"game-launch-active"];
+	BOOL wasGameLaunch = [files fileExistsAtPath:gameMarker];
+	if (wasGameLaunch) {
+		[files removeItemAtPath:gameMarker error:nil];
+	}
 	NSString *kept = @"no game log from the launch before";
 	if ([files fileExistsAtPath:log]) {
 		NSError *error = nil;
 		[files removeItemAtPath:previous error:nil];
-		kept = [files moveItemAtPath:log toPath:previous error:&error] ? @"kept the launch before's game log"
-																	   : [NSString stringWithFormat:@"could not keep the game log: %@", error];
+		if ([files moveItemAtPath:log toPath:previous error:&error]) {
+			kept = @"kept the launch before's game log";
+			if (wasGameLaunch) {
+				[files removeItemAtPath:lastGame error:nil];
+				NSError *copyError = nil;
+				if ([files copyItemAtPath:previous toPath:lastGame error:&copyError]) {
+					kept = @"kept the last game launch's log";
+				}
+			}
+		} else {
+			kept = [NSString stringWithFormat:@"could not keep the game log: %@", error];
+		}
 	}
 	NSString *watch = [documents stringByAppendingPathComponent:@"watch.log"];
 	struct stat info;

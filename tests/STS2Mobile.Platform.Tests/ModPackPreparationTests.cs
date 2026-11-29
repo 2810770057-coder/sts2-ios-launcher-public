@@ -193,6 +193,126 @@ public sealed class ModPackPreparationTests : IDisposable
         ModImport.CheckPack(pack);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IdenticalOverlappingEntriesAreRejected(bool withLeftover)
+    {
+        var entries = new List<(string Path, ulong Offset, ulong Size)>
+        {
+            ("a.bin", 0, 100),
+            ("b.bin", 0, 100),
+        };
+        if (withLeftover) entries.Add(("project.binary", 100, 4));
+        byte[] bytes = BuildPackWithOffsets(new byte[120], [.. entries]);
+        AssertPackRejected(bytes, "overlapping");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PartiallyOverlappingEntriesAreRejected(bool withLeftover)
+    {
+        var entries = new List<(string Path, ulong Offset, ulong Size)>
+        {
+            ("a.bin", 0, 100),
+            ("b.bin", 50, 100),
+        };
+        if (withLeftover) entries.Add(("project.binary", 150, 4));
+        byte[] bytes = BuildPackWithOffsets(new byte[160], [.. entries]);
+        AssertPackRejected(bytes, "overlapping");
+    }
+
+    [Fact]
+    public void OverlapExpansionBombIsRejectedBeforeCopyOrScan()
+    {
+        var entries = new List<(string Path, ulong Offset, ulong Size)>(501)
+        {
+            ("project.binary", 65536, 4),
+        };
+        for (int i = 0; i < 500; i++) entries.Add(($"bomb/{i:D3}.bin", 0, 65536));
+        byte[] bytes = BuildPackWithOffsets(new byte[65540], [.. entries]);
+        AssertPackRejected(bytes, "overlapping");
+    }
+
+    [Fact]
+    public void AdjacentAndZeroByteEntriesAtSameOffsetAreAccepted()
+    {
+        byte[] payload = new byte[12];
+        byte[] packOnly = BuildPackWithOffsets(
+            payload,
+            ("empty1.bin", 0, 0),
+            ("empty2.bin", 0, 0),
+            ("first.bin", 0, 6),
+            ("empty3.bin", 6, 0),
+            ("second.bin", 6, 6));
+        using (var pack = new MemoryStream(packOnly)) Assert.Empty(ModImport.CheckPack(pack));
+
+        byte[] withLeftover = BuildPackWithOffsets(
+            payload,
+            ("empty1.bin", 0, 0),
+            ("empty2.bin", 0, 0),
+            ("first.bin", 0, 6),
+            ("empty3.bin", 6, 0),
+            ("second.bin", 6, 6),
+            ("project.binary", 12, 0));
+        File.WriteAllBytes(Input, withLeftover);
+        var prepared = ModPackPreparation.Prepare(Input, Output);
+        Assert.Equal(["project.binary"], prepared.Omitted);
+        Assert.Equal(["empty1.bin", "empty2.bin", "first.bin", "empty3.bin", "second.bin"], TestPack.Paths(File.ReadAllBytes(Output)));
+    }
+
+    private void AssertPackRejected(byte[] bytes, string expectedMessage)
+    {
+        using (var pack = new MemoryStream(bytes))
+        {
+            var checkError = Assert.Throws<InvalidDataException>(() => ModImport.CheckPack(pack));
+            Assert.Contains(expectedMessage, checkError.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        File.WriteAllBytes(Input, bytes);
+        File.WriteAllText(Output, "previous valid output");
+        var prepareError = Assert.Throws<InvalidDataException>(() => ModPackPreparation.Prepare(Input, Output));
+        Assert.Contains(expectedMessage, prepareError.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("previous valid output", File.ReadAllText(Output));
+        Assert.Equal(2, Directory.GetFiles(_folder).Length);
+    }
+
+    private static byte[] BuildPackWithOffsets(byte[] payload, params (string Path, ulong Offset, ulong Size)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(0x43504447u);
+        writer.Write(3u);
+        writer.Write(4u);
+        writer.Write(5u);
+        writer.Write(1u);
+        writer.Write(2u);
+        long baseAt = stream.Position;
+        writer.Write(0ul);
+        writer.Write(0ul);
+        for (int i = 0; i < 16; i++) writer.Write(0u);
+        long fileBase = stream.Position;
+        writer.Write(payload);
+        long directory = stream.Position;
+        writer.Write((uint)entries.Length);
+        foreach (var (path, offset, size) in entries)
+        {
+            byte[] name = Encoding.UTF8.GetBytes(path);
+            int padded = (name.Length + 3) / 4 * 4;
+            writer.Write((uint)padded);
+            writer.Write(name);
+            writer.Write(new byte[padded - name.Length]);
+            writer.Write(offset);
+            writer.Write(size);
+            writer.Write(new byte[16]);
+            writer.Write(0u);
+        }
+        stream.Position = baseAt;
+        writer.Write((ulong)fileBase);
+        writer.Write((ulong)directory);
+        return stream.ToArray();
+    }
+
     private static string Hash(string path)
     {
         using var stream = File.OpenRead(path);

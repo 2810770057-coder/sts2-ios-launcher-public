@@ -97,6 +97,9 @@ internal static partial class PortraitProof
                 case "steam-lobby":
                     await RunSteamLobbyAsync();
                     break;
+                case "screen-fit":
+                    await RunScreenFitProofAsync(tree, game);
+                    break;
                 default:
                     GD.Print($"Portrait proof unknown mode: {mode}");
                     return;
@@ -714,6 +717,69 @@ internal static partial class PortraitProof
         Type? capstoneType = sts2.GetType("MegaCrit.Sts2.Core.Nodes.Screens.Capstones.NCapstoneContainer");
         object? capstoneInst = capstoneType?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
         capstoneType?.GetMethod("Close")?.Invoke(capstoneInst, null);
+    }
+
+    /// <summary>Verifies landscape Screen Fit (Safe Area vs. Full Screen) live mid-combat via Settings > Graphics.</summary>
+    private static async Task RunScreenFitProofAsync(SceneTree tree, NGame game)
+    {
+        ClearNextStepFile();
+        await EnsureLandscapeAsync(tree, game);
+        Assembly sts2 = typeof(NGame).Assembly;
+        int foolIndex = FindCharacterIndex(sts2, "Fool");
+        object player = await StartProofRunAsync(tree, game, characterIndex: foolIndex, fivePotions: false, thirtyRelics: false, pageTwo: false, addThreePotions: false, closeRelicHover: true);
+        await WaitFramesAsync(tree, 90);
+        Type mapType = sts2.GetType("MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen")!;
+        object? startMap = mapType.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)!.GetValue(null);
+        mapType.GetMethod("Close")?.Invoke(startMap, [false]);
+        DismissFtues(tree, sts2);
+        await WaitFramesAsync(tree, 20);
+        await EnterEncounterAsync(sts2, tree, player, "NIBBITS_NORMAL", 42UL);
+        await WaitFramesAsync(tree, 60);
+        DismissFtues(tree, sts2);
+        await WaitFramesAsync(tree, 20);
+
+        await ScreenFitStepAsync(tree, "screen-fit-safearea");
+
+        await OpenInRunGraphicsAsync(tree);
+        await ScreenFitStepAsync(tree, "screen-fit-settings");
+        await StepPaginatorAsync(tree, "PhoneScreenFit", 1, expectPortrait: null);
+        CloseCapstone(sts2);
+        await WaitFramesAsync(tree, 25);
+        await ScreenFitStepAsync(tree, "screen-fit-fullscreen");
+
+        await OpenInRunGraphicsAsync(tree);
+        await StepPaginatorAsync(tree, "PhoneScreenFit", 0, expectPortrait: null);
+        CloseCapstone(sts2);
+        await WaitFramesAsync(tree, 25);
+        await ScreenFitStepAsync(tree, "screen-fit-restored");
+    }
+
+    private static async Task OpenInRunGraphicsAsync(SceneTree tree)
+    {
+        Node? pauseBtn = Descendants(tree.Root).FirstOrDefault(n =>
+            n.Name == "PauseButton" && (n as CanvasItem)?.IsVisibleInTree() == true);
+        pauseBtn?.Call("ForceClick");
+        await WaitFramesAsync(tree, 25);
+
+        Node? settingsBtn = Descendants(tree.Root).FirstOrDefault(n =>
+            n.Name == "Settings" && n.GetType().FullName == "MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu.NPauseMenuButton" &&
+            (n as CanvasItem)?.IsVisibleInTree() == true);
+        settingsBtn?.Call("ForceClick");
+        await WaitFramesAsync(tree, 25);
+
+        Node? graphicsTab = Descendants(tree.Root).FirstOrDefault(n =>
+            n.Name == "Graphics" && n.GetParent()?.Name == "SettingsTabManager" && (n as CanvasItem)?.IsVisibleInTree() == true);
+        graphicsTab?.Call("ForceClick");
+        await WaitFramesAsync(tree, 25);
+    }
+
+    private static async Task ScreenFitStepAsync(SceneTree tree, string step)
+    {
+        Vector2I win = DisplayServer.WindowGetSize();
+        Vector2I canvas = tree.Root.ContentScaleSize;
+        Vector2 visible = tree.Root.GetVisibleRect().Size;
+        GD.Print($"Portrait proof step: {step} window={win.X}x{win.Y} canvas={canvas.X}x{canvas.Y} visible={visible.X:F0}x{visible.Y:F0} aspect={tree.Root.ContentScaleAspect} fit={STS2Mobile.Platform.SafeAreaCanvas.ScreenFit} sideInset={STS2Mobile.Platform.SafeAreaCanvas.SideInset():0.####}");
+        await WaitForHostStepAckAsync(tree, step);
     }
 
     private static int FindCharacterIndex(Assembly sts2, string className)

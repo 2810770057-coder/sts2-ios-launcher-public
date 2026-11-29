@@ -102,4 +102,57 @@ public class ModCodeScanTests
 
     [Fact]
     public void AnAssemblyTooLargeToReadIsSaidToBe() => Assert.Equal(ModCodeReach.TooLarge, Scan(new byte[ModCodeScan.MaxBytes + 1]));
+
+    [Fact]
+    public void BoundedScanEnforcesRemainingBudgetAndStopsEarly()
+    {
+        byte[] probe = Assembly([References["HttpClient"]]);
+        long budget = probe.Length;
+        Assert.Equal(ModCodeReach.Network, ModCodeScan.Scan(new MemoryStream(probe), ref budget));
+        Assert.Equal(0, budget);
+
+        long smallBudget = 64;
+        using var capped = new CountingReadStream(new byte[4096]);
+        Assert.Throws<InvalidDataException>(() => ModCodeScan.Scan(capped, ref smallBudget));
+        Assert.True(capped.TotalRead <= 65);
+
+        using var compressed = new MemoryStream();
+        using (var deflate = new System.IO.Compression.DeflateStream(compressed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+            deflate.Write(new byte[1 << 20]);
+        compressed.Position = 0;
+        using var deflateBomb = new System.IO.Compression.DeflateStream(compressed, System.IO.Compression.CompressionMode.Decompress);
+        long deflateBudget = 4_096;
+        Assert.Throws<InvalidDataException>(() => ModCodeScan.Scan(deflateBomb, ref deflateBudget));
+        Assert.True(deflateBudget < 0);
+    }
+
+    [Fact]
+    public void SharedPackageAssemblyIsScannedOnceWithinBudget()
+    {
+        byte[] probe = Assembly([References["HttpClient"]]);
+        int opens = 0;
+        var source = new PackageSource("Shared/Net.dll", probe.Length, () =>
+        {
+            opens++;
+            return new MemoryStream(probe);
+        });
+        var cache = new Dictionary<string, ModCodeReach>(StringComparer.OrdinalIgnoreCase);
+        long budget = probe.Length;
+
+        Assert.Equal(ModCodeReach.Network, ModCode.Scan([source], cache, ref budget));
+        Assert.Equal(ModCodeReach.Network, ModCode.Scan([source], cache, ref budget));
+        Assert.Equal(1, opens);
+        Assert.Equal(0, budget);
+    }
+
+    private sealed class CountingReadStream(byte[] data) : MemoryStream(data)
+    {
+        public long TotalRead { get; private set; }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int read = base.Read(buffer, offset, count);
+            TotalRead += read;
+            return read;
+        }
+    }
 }

@@ -70,7 +70,7 @@ public static class ModPackageImport
         Refusing(() => Store(DirectorySources(directory), inputsDirectory, replaceConfirmed, codeConfirmed, relayDecisions, permissions, maxBytes,
             source ?? ModPackageSource.Folder));
 
-    private const string TooLarge = "The mod is larger than 1 GB.";
+    internal const string TooLarge = "The mod is larger than 1 GB.";
 
     private static ModImportResult Refusing(Func<ModImportResult> install)
     {
@@ -152,11 +152,13 @@ public static class ModPackageImport
         if (mods.Any(mod => installed.Any(name => name.Equals(mod.Id, StringComparison.OrdinalIgnoreCase) && name != mod.Id)))
             throw new InvalidDataException("A mod with the same name but different capitalization is already installed.");
         var codes = new Dictionary<string, ModCode>();
+        var scannedAssemblies = new Dictionary<string, ModCodeReach>(StringComparer.OrdinalIgnoreCase);
+        long scanBudget = maxBytes;
         ModCode Code(PackageMod mod)
         {
             if (!codes.TryGetValue(mod.Id, out var code))
                 codes[mod.Id] = code = new(mod.HasDll, false, mod.HasDll
-                    ? ModCode.Scan(mod.Files.Where(file => ModCode.IsAssembly(file.Key)).Select(file => file.Value.Open)) : ModCodeReach.None);
+                    ? ModCode.Scan(mod.Files.Where(file => ModCode.IsAssembly(file.Key)).Select(file => file.Value), scannedAssemblies, ref scanBudget) : ModCodeReach.None);
             return code;
         }
         var before = new Dictionary<string, ModCode?>();
@@ -442,7 +444,16 @@ public static class ModPackageImport
             if (!stored.Contains(id)) { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
             else File.Delete(Path.Combine(folder, id + ".json"));
         }
-        File.WriteAllLines(record, published.Concat(previous.Where(stored.Contains)).Order(StringComparer.Ordinal));
+        string partialRecord = record + ".partial";
+        try
+        {
+            File.WriteAllLines(partialRecord, published.Concat(previous.Where(stored.Contains)).Order(StringComparer.Ordinal));
+            File.Move(partialRecord, record, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(partialRecord)) File.Delete(partialRecord);
+        }
         return result;
     }
 

@@ -32,7 +32,7 @@ public sealed class EntryScreenTests
 
         Assert.Equal(EntryKind.Home, screen.Kind);
         Assert.Equal("Play", screen.PrimaryAction);
-        Assert.Equal([EntryScreen.GameVersionRow, EntryScreen.CloudSavesRow, EntryScreen.AccountRow, EntryScreen.ModsRow, EntryScreen.ToolsRow, EntryScreen.AboutRow],
+        Assert.Equal([EntryScreen.GameVersionRow, EntryScreen.CloudSavesRow, EntryScreen.AccountRow, EntryScreen.ModsRow, EntryScreen.SettingsRow, EntryScreen.ToolsRow, EntryScreen.AboutRow],
             screen.Rows.Select(row => row.Label));
         Assert.Equal("v0.111.0", screen.Rows[0].Value);
         Assert.Equal("player", screen.Rows[2].Value);

@@ -7,6 +7,7 @@ namespace STS2Mobile.Platform;
 /// <summary>What triggered a local save backup under <c>save-backups/</c>.</summary>
 public enum SaveBackupKind
 {
+    Manual,
     BeforeCloudGet,
     BeforeCloudSend,
     BeforeSwitchToStable,
@@ -14,6 +15,7 @@ public enum SaveBackupKind
     BeforeUnlockAll,
     BeforeModdedSync,
     BeforeRestore,
+    BeforeImport,
     Other,
 }
 
@@ -41,7 +43,7 @@ public sealed class SaveBackupStore
     private const string BackupsFolder = "save-backups";
     private const string SavesFolder = "steam";
     private const string ModdedDirectory = "modded";
-    private static readonly string[] DeviceFiles = ["settings.save", "settings.save.backup"];
+    internal static readonly string[] DeviceFiles = ["settings.save", "settings.save.backup"];
     private readonly string _userRoot;
 
     public SaveBackupStore(string userRoot) => _userRoot = Path.GetFullPath(userRoot);
@@ -67,6 +69,20 @@ public sealed class SaveBackupStore
     }
 
     /// <summary>
+    /// Creates an on-demand manual snapshot of <paramref name="account"/>'s live saves under
+    /// <c>save-backups/&lt;stamp&gt;-manual</c>. Returns null when the account has no save files to back up.
+    /// </summary>
+    public SaveBackupEntry? CreateManualBackup(string account, DateTime utc)
+    {
+        ValidateAccount(account);
+        string savesDir = Path.Combine(_userRoot, SavesFolder, account);
+        if (!Directory.Exists(savesDir) || SummarizeAccountDirectory("check", utc, SaveBackupKind.Manual, savesDir) == null)
+            return null;
+        string? backupId = CreateAccountBackup(account, savesDir, "-manual", utc);
+        return backupId == null ? null : Inspect(Path.Combine(BackupsRoot, backupId), backupId, account);
+    }
+
+    /// <summary>
     /// Restores <paramref name="backupId"/> for <paramref name="account"/> after backing up the
     /// current live saves to <c>&lt;stamp&gt;-before-restore</c>.
     /// </summary>
@@ -78,7 +94,7 @@ public sealed class SaveBackupStore
             ?? throw new FileNotFoundException($"Save backup '{backupId}' was not found for this account.");
 
         string savesDir = Path.Combine(_userRoot, SavesFolder, account);
-        string? safetyId = CreateSafetyBackup(account, savesDir, utc);
+        string? safetyId = CreateAccountBackup(account, savesDir, "-before-restore", utc);
         int restored;
         switch (entry.Kind)
         {
@@ -88,14 +104,18 @@ public sealed class SaveBackupStore
             case SaveBackupKind.BeforeModdedSync:
                 restored = RestoreModdedBackup(backupDir, Path.Combine(savesDir, ModdedDirectory));
                 break;
+            case SaveBackupKind.Manual:
             case SaveBackupKind.BeforeSwitchToStable:
             case SaveBackupKind.BeforeSwitchToBeta:
             case SaveBackupKind.BeforeUnlockAll:
             case SaveBackupKind.BeforeRestore:
+            case SaveBackupKind.BeforeImport:
                 restored = RestoreFullAccountDirectory(Path.Combine(backupDir, SavesFolder, account), savesDir);
                 break;
             default:
-                restored = RestoreFullAccountDirectory(backupDir, savesDir, skipImportManifest: true);
+                string nested = Path.Combine(backupDir, SavesFolder, account);
+                string source = Directory.Exists(nested) ? nested : backupDir;
+                restored = RestoreFullAccountDirectory(source, savesDir, skipImportManifest: true);
                 break;
         }
         return new RestoreResult(backupId, safetyId, restored);
@@ -111,6 +131,7 @@ public sealed class SaveBackupStore
 
     public static string DescribeKind(SaveBackupKind kind) => kind switch
     {
+        SaveBackupKind.Manual => "Manual backup",
         SaveBackupKind.BeforeCloudGet => "Before Cloud Get",
         SaveBackupKind.BeforeCloudSend => "Steam Cloud copy before Send",
         SaveBackupKind.BeforeSwitchToStable => "Before switch to Stable",
@@ -118,6 +139,7 @@ public sealed class SaveBackupStore
         SaveBackupKind.BeforeUnlockAll => "Before Unlock all",
         SaveBackupKind.BeforeModdedSync => "Before modded save sync",
         SaveBackupKind.BeforeRestore => "Before Restore",
+        SaveBackupKind.BeforeImport => "Before save import",
         _ => "Save backup",
     };
 
@@ -132,7 +154,8 @@ public sealed class SaveBackupStore
             if (!ManifestMatchesAccount(manifestPath, account)) return null;
             return SummarizeFiles(id, createdUtc, kind, filesDir, hasModded: false);
         }
-        if (kind is SaveBackupKind.BeforeSwitchToStable or SaveBackupKind.BeforeSwitchToBeta or SaveBackupKind.BeforeUnlockAll or SaveBackupKind.BeforeRestore)
+        if (kind is SaveBackupKind.Manual or SaveBackupKind.BeforeSwitchToStable or SaveBackupKind.BeforeSwitchToBeta
+            or SaveBackupKind.BeforeUnlockAll or SaveBackupKind.BeforeRestore or SaveBackupKind.BeforeImport)
         {
             string accountDir = Path.Combine(directory, SavesFolder, account);
             if (!Directory.Exists(accountDir)) return null;
@@ -204,11 +227,13 @@ public sealed class SaveBackupStore
         SaveBackupKind kind = tag switch
         {
             "" => SaveBackupKind.BeforeCloudGet,
+            "-manual" => SaveBackupKind.Manual,
             "-steam-cloud" => SaveBackupKind.BeforeCloudSend,
             "-before-stable" => SaveBackupKind.BeforeSwitchToStable,
             "-before-beta" => SaveBackupKind.BeforeSwitchToBeta,
             "-before-unlock-all" => SaveBackupKind.BeforeUnlockAll,
             "-before-restore" => SaveBackupKind.BeforeRestore,
+            "-before-import" => SaveBackupKind.BeforeImport,
             "-modded" => SaveBackupKind.BeforeModdedSync,
             _ => SaveBackupKind.Other,
         };
@@ -237,18 +262,32 @@ public sealed class SaveBackupStore
         }
     }
 
-    private string? CreateSafetyBackup(string account, string savesDir, DateTime utc)
+    internal string? CreateSafetyBackup(string account, DateTime utc, string tag)
+    {
+        ValidateAccount(account);
+        return CreateAccountBackup(account, Path.Combine(_userRoot, SavesFolder, account), tag, utc);
+    }
+
+    private string? CreateAccountBackup(string account, string savesDir, string tag, DateTime utc)
     {
         if (!Directory.Exists(savesDir) || !Directory.EnumerateFiles(savesDir, "*", SearchOption.AllDirectories).Any())
             return null;
-        string name = utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture) + "-before-restore";
+        string name = utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture) + tag;
         string target = SaveImportStore.UniqueDirectory(Path.Combine(BackupsRoot, name));
         string partial = target + ".partial";
         if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
         Directory.CreateDirectory(BackupsRoot);
-        CopyTree(savesDir, Path.Combine(partial, SavesFolder, account));
-        Directory.Move(partial, target);
-        return Path.GetFileName(target);
+        try
+        {
+            CopyTree(savesDir, Path.Combine(partial, SavesFolder, account));
+            Directory.Move(partial, target);
+            return Path.GetFileName(target);
+        }
+        catch
+        {
+            if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
+            throw;
+        }
     }
 
     private static int RestoreFullAccountDirectory(string sourceDir, string targetSavesDir, bool skipImportManifest = false)
@@ -262,17 +301,9 @@ public sealed class SaveBackupStore
             if (File.Exists(existing)) keptSettings[deviceFile] = File.ReadAllBytes(existing);
         }
 
-        string parent = Path.GetDirectoryName(targetSavesDir)!;
-        Directory.CreateDirectory(parent);
-        string staging = targetSavesDir + ".restore-staging";
-        string previous = targetSavesDir + ".restore-previous";
-        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-        if (Directory.Exists(previous)) Directory.Delete(previous, recursive: true);
-
-        int count = 0;
-        try
+        return RestoreStagedDirectory(targetSavesDir, staging =>
         {
-            Directory.CreateDirectory(staging);
+            int count = 0;
             foreach (string file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
             {
                 string rel = Path.GetRelativePath(sourceDir, file).Replace(Path.DirectorySeparatorChar, '/');
@@ -285,41 +316,14 @@ public sealed class SaveBackupStore
             }
             foreach (var (deviceFile, bytes) in keptSettings)
                 File.WriteAllBytes(Path.Combine(staging, deviceFile), bytes);
-
-            bool hadLive = Directory.Exists(targetSavesDir);
-            if (hadLive) Directory.Move(targetSavesDir, previous);
-            try
-            {
-                Directory.Move(staging, targetSavesDir);
-            }
-            catch
-            {
-                if (hadLive && Directory.Exists(previous) && !Directory.Exists(targetSavesDir))
-                    Directory.Move(previous, targetSavesDir);
-                throw;
-            }
-            if (Directory.Exists(previous)) Directory.Delete(previous, recursive: true);
             return count;
-        }
-        finally
-        {
-            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-        }
+        });
     }
 
-    private static int RestoreModdedBackup(string sourceDir, string targetModdedDir)
-    {
-        string parent = Path.GetDirectoryName(targetModdedDir)!;
-        Directory.CreateDirectory(parent);
-        string staging = targetModdedDir + ".restore-staging";
-        string previous = targetModdedDir + ".restore-previous";
-        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-        if (Directory.Exists(previous)) Directory.Delete(previous, recursive: true);
-
-        int count = 0;
-        try
+    private static int RestoreModdedBackup(string sourceDir, string targetModdedDir) =>
+        RestoreStagedDirectory(targetModdedDir, staging =>
         {
-            Directory.CreateDirectory(staging);
+            int count = 0;
             foreach (string file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
             {
                 string rel = Path.GetRelativePath(sourceDir, file).Replace(Path.DirectorySeparatorChar, '/');
@@ -329,26 +333,8 @@ public sealed class SaveBackupStore
                 File.SetLastWriteTimeUtc(dest, File.GetLastWriteTimeUtc(file));
                 count++;
             }
-            bool hadLive = Directory.Exists(targetModdedDir);
-            if (hadLive) Directory.Move(targetModdedDir, previous);
-            try
-            {
-                Directory.Move(staging, targetModdedDir);
-            }
-            catch
-            {
-                if (hadLive && Directory.Exists(previous) && !Directory.Exists(targetModdedDir))
-                    Directory.Move(previous, targetModdedDir);
-                throw;
-            }
-            if (Directory.Exists(previous)) Directory.Delete(previous, recursive: true);
             return count;
-        }
-        finally
-        {
-            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-        }
-    }
+        });
 
     private static int RestoreCloudSendBackup(string backupDir, string account, string targetSavesDir)
     {
@@ -360,7 +346,7 @@ public sealed class SaveBackupStore
             throw new InvalidDataException("This backup belongs to a different Steam account.");
 
         // Verify all backed-up cloud files before writing any of them.
-        var verified = new List<(string Name, string SourcePath, long UnixTime)>();
+        var verified = new List<(string Name, byte[] Content, long UnixTime)>();
         foreach (JsonElement entry in root.GetProperty("files").EnumerateArray())
         {
             string name = entry.GetProperty("name").GetString() ?? "";
@@ -374,27 +360,65 @@ public sealed class SaveBackupStore
                 !Convert.ToHexStringLower(SHA1.HashData(content)).Equals(entry.GetProperty("sha1").GetString(), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Backup file does not match its manifest: " + name);
             long time = entry.TryGetProperty("time", out JsonElement t) ? t.GetInt64() : 0;
-            verified.Add((name, source, time));
+            verified.Add((name, content, time));
         }
 
-        Directory.CreateDirectory(targetSavesDir);
-        string moddedDir = Path.Combine(targetSavesDir, ModdedDirectory);
-        bool syncModded = Directory.Exists(moddedDir);
-        foreach (var (name, source, unixTime) in verified)
+        bool syncModded = Directory.Exists(Path.Combine(targetSavesDir, ModdedDirectory));
+        return RestoreStagedDirectory(targetSavesDir, staging =>
         {
-            string dest = Path.Combine(targetSavesDir, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            File.Copy(source, dest, overwrite: true);
-            if (unixTime > 0) File.SetLastWriteTimeUtc(dest, DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime);
-            if (syncModded && IsProfilePath(name))
+            if (Directory.Exists(targetSavesDir)) CopyTree(targetSavesDir, staging);
+            if (syncModded) Directory.CreateDirectory(Path.Combine(staging, ModdedDirectory));
+            foreach (var (name, content, unixTime) in verified)
             {
-                string moddedDest = Path.Combine(moddedDir, name);
-                Directory.CreateDirectory(Path.GetDirectoryName(moddedDest)!);
-                File.Copy(source, moddedDest, overwrite: true);
-                if (unixTime > 0) File.SetLastWriteTimeUtc(moddedDest, DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime);
+                string dest = Path.Combine(staging, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.WriteAllBytes(dest, content);
+                if (unixTime > 0) File.SetLastWriteTimeUtc(dest, DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime);
+                if (syncModded && IsProfilePath(name))
+                {
+                    string moddedDest = Path.Combine(staging, ModdedDirectory, name);
+                    Directory.CreateDirectory(Path.GetDirectoryName(moddedDest)!);
+                    File.WriteAllBytes(moddedDest, content);
+                    if (unixTime > 0) File.SetLastWriteTimeUtc(moddedDest, DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime);
+                }
             }
+            return verified.Count;
+        });
+    }
+
+    internal static int RestoreStagedDirectory(string targetDir, Func<string, int> populateStaging, Action? beforeSwap = null)
+    {
+        string parent = Path.GetDirectoryName(targetDir)!;
+        Directory.CreateDirectory(parent);
+        string staging = targetDir + ".restore-staging";
+        string previous = targetDir + ".restore-previous";
+        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        if (Directory.Exists(previous)) Directory.Delete(previous, recursive: true);
+
+        try
+        {
+            Directory.CreateDirectory(staging);
+            int count = populateStaging(staging);
+            bool hadLive = Directory.Exists(targetDir);
+            if (hadLive) Directory.Move(targetDir, previous);
+            try
+            {
+                beforeSwap?.Invoke();
+                Directory.Move(staging, targetDir);
+            }
+            catch
+            {
+                if (hadLive && Directory.Exists(previous) && !Directory.Exists(targetDir))
+                    Directory.Move(previous, targetDir);
+                throw;
+            }
+            if (Directory.Exists(previous)) Directory.Delete(previous, recursive: true);
+            return count;
         }
-        return verified.Count;
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
     }
 
     private static bool IsProfilePath(string name) =>

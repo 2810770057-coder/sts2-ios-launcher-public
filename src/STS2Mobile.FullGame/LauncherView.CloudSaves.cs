@@ -108,33 +108,16 @@ public sealed partial class LauncherView
         localCard.AddChild(localBox);
         _cloudSection.AddChild(localCard);
 
-        // Callout when Mods are enabled and Modded saves are newer than Standard saves.
+        // Contextual guidance note below the local saves card for modded save sets.
         if (summary.ModdedIsNewer && selectedSet == SaveSetKind.Standard)
         {
-            var callout = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            callout.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.AccentTint, LauncherTheme.Accent, 2, LauncherTheme.CardRadius, 28, 22));
-            var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            row.AddThemeConstantOverride("separation", 20);
-            row.AddChild(LauncherIcons.Make(LauncherIconKind.About, 40, LauncherTheme.Info, stroke: 4.0f));
-            var msg = LauncherTheme.Text(
-                $"Your latest play is in Modded saves ({When(summary.Modded.LastChanged)}). Standard saves were last changed {When(summary.Standard.LastChanged)}. Switch to Modded saves above if you want to upload modded progress.",
-                LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
-            msg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            msg.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            row.AddChild(msg);
-            callout.AddChild(row);
-            _cloudSection.AddChild(callout);
+            _cloudSection.AddChild(LauncherControls.FooterNote(
+                $"Your latest play is in Modded saves ({When(summary.Modded.LastChanged)}). Standard saves were last changed {When(summary.Standard.LastChanged)}. Switch to Modded saves above if you want to upload modded progress."));
         }
         else if (selectedSet == SaveSetKind.Modded)
         {
-            var callout = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            callout.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.AccentTint, LauncherTheme.Info, 2, LauncherTheme.CardRadius, 28, 22));
-            var msg = LauncherTheme.Text(
-                "Send will compare and upload your Modded profile saves (mod config files are excluded). Get always updates both Standard and Modded profiles.",
-                LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
-            msg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            callout.AddChild(msg);
-            _cloudSection.AddChild(callout);
+            _cloudSection.AddChild(LauncherControls.FooterNote(
+                "Send will compare and upload your Modded profile saves (mod config files are excluded). Get always updates both Standard and Modded profiles."));
         }
 
         // Steam Cloud sync actions group
@@ -146,7 +129,7 @@ public sealed partial class LauncherView
             "Get from Steam Cloud",
             "Download newer saves from PC or Steam Cloud",
             null, null,
-            LauncherIconKind.CloudDownload, LauncherTheme.AccentTint, LauncherTheme.Info,
+            LauncherIconKind.CloudDownload, LauncherTheme.Accent, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
             () => CloudGetRequested?.Invoke(), out var getBtn);
         var sendRow = LauncherControls.MakeGroupedRow(
@@ -154,7 +137,7 @@ public sealed partial class LauncherView
             CloudSendLabel,
             selectedSet == SaveSetKind.Modded ? "Upload Modded profile saves to Steam Cloud" : $"Upload saves on this {device} to Steam Cloud",
             null, null,
-            LauncherIconKind.CloudUpload, LauncherTheme.SuccessTint, LauncherTheme.Success,
+            LauncherIconKind.CloudUpload, LauncherTheme.Success, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
             () => CloudSendRequested?.Invoke(), out var sendBtn);
         syncRows.AddChild(getRow);
@@ -169,10 +152,10 @@ public sealed partial class LauncherView
         var backupsRow = LauncherControls.MakeGroupedRow(
             BackupsButtonLabel,
             "Save backups",
-            "View and restore automatic local backups",
+            "Back up, export, import, and restore local saves",
             backupCount == 0 ? "None" : $"{backupCount} saved",
             backupCount > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
-            LauncherIconKind.Backup, LauncherTheme.SurfaceElevated, LauncherTheme.Ink,
+            LauncherIconKind.Backup, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
             () => BackupsRequested?.Invoke(BackupsOrigin.CloudSaves), out var backupsBtn);
         recRows.AddChild(backupsRow);
@@ -180,6 +163,7 @@ public sealed partial class LauncherView
         _cloudSection.AddChild(recoveryGroup);
 
         Show(null, "", form: false, navTitle: "Cloud saves", visible: [_cloudSection, _back]);
+        _lastDynamicRebuild = () => ShowCloudSaves(summary, modsEnabled, selectedSet, backupCount);
     }
 
     public void ShowCloudChoice(CloudSaveComparison comparison, string question, string first, string second)
@@ -190,6 +174,7 @@ public sealed partial class LauncherView
         _choiceFirst.ThemeTypeVariation = LauncherTheme.PrimaryButton;
         _choiceSecond.Text = second;
         Show(null, question, form: false, navTitle: "Confirm sync", visible: [_cloudTable, _choiceFirst, _choiceSecond, _back]);
+        _lastDynamicRebuild = () => ShowCloudChoice(comparison, question, first, second);
     }
 
     private void FillCloudTable(CloudSaveComparison comparison)
@@ -206,11 +191,11 @@ public sealed partial class LauncherView
             ("Save files", comparison.LocalFiles.ToString(), comparison.CloudFiles.ToString(), LauncherTheme.Ink, LauncherTheme.Ink),
             ("Last change", ShortWhen(comparison.LocalNewest), ShortWhen(comparison.CloudNewest), LauncherTheme.InkSecondary, LauncherTheme.InkSecondary),
             ("Newer copy", comparison.NewerHere.ToString(), comparison.NewerInCloud.ToString(),
-                comparison.NewerHere > 0 ? LauncherTheme.Success : LauncherTheme.InkTertiary,
-                comparison.NewerInCloud > 0 ? LauncherTheme.Info : LauncherTheme.InkTertiary),
+                comparison.NewerHere > 0 ? LauncherTheme.SuccessText : LauncherTheme.InkTertiary,
+                comparison.NewerInCloud > 0 ? LauncherTheme.Accent : LauncherTheme.InkTertiary),
             ("Only on side", comparison.OnlyHere.ToString(), comparison.OnlyInCloud.ToString(),
-                comparison.OnlyHere > 0 ? LauncherTheme.Success : LauncherTheme.InkTertiary,
-                comparison.OnlyInCloud > 0 ? LauncherTheme.Info : LauncherTheme.InkTertiary),
+                comparison.OnlyHere > 0 ? LauncherTheme.SuccessText : LauncherTheme.InkTertiary,
+                comparison.OnlyInCloud > 0 ? LauncherTheme.Accent : LauncherTheme.InkTertiary),
         ];
 
         for (int i = 0; i < rows.Length; i++)
@@ -223,8 +208,11 @@ public sealed partial class LauncherView
         _cloudSame.Text = comparison.InSync
             ? "Both sides hold identical saves."
             : $"Identical on both sides: {comparison.Same} {(comparison.Same == 1 ? "file" : "files")}.";
-        GD.Print($"Cloud saves compared: here {comparison.LocalFiles} files, newest {When(comparison.LocalNewest)}; Steam Cloud {comparison.CloudFiles} files, newest {When(comparison.CloudNewest)}; "
-            + $"same {comparison.Same}, newer here {comparison.NewerHere}, newer in the cloud {comparison.NewerInCloud}, only here {comparison.OnlyHere}, only in the cloud {comparison.OnlyInCloud}.");
+        if (!_refreshingTheme)
+        {
+            GD.Print($"Cloud saves compared: here {comparison.LocalFiles} files, newest {When(comparison.LocalNewest)}; Steam Cloud {comparison.CloudFiles} files, newest {When(comparison.CloudNewest)}; "
+                + $"same {comparison.Same}, newer here {comparison.NewerHere}, newer in the cloud {comparison.NewerInCloud}, only here {comparison.OnlyHere}, only in the cloud {comparison.OnlyInCloud}.");
+        }
     }
 
     private static Control ComparisonRow(string label, string here, string cloud, bool isHeader, Color hereColor, Color cloudColor)
@@ -263,7 +251,7 @@ public sealed partial class LauncherView
     private static Control StatCell(string label, string value)
     {
         var box = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        box.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.SurfaceElevated, Colors.Transparent, 0, 20, 20, 16));
+        box.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.SubSurface, Colors.Transparent, 0, 20, 20, 16));
         var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         col.AddThemeConstantOverride("separation", 4);
         col.AddChild(LauncherTheme.Text(value, LauncherTheme.Figures, LauncherTheme.RowTitleSize, LauncherTheme.Ink));

@@ -10,25 +10,23 @@
 #include <unistd.h>
 #import <UIKit/UIKit.h>
 
-// The launcher's neutral iOS Dark theme (STS2Mobile.FullGame/LauncherTheme.cs), in its 1080-wide portrait units.
+// Layout units matching the launcher's 1080-wide portrait canvas.
 static const CGFloat STS2CanvasWidth = 1080.0;
 static const CGFloat STS2ContentWidth = 1040.0;
 static const CGFloat STS2HeadingSize = 84.0, STS2BodySize = 40.0, STS2StepSize = 40.0, STS2ButtonHeight = 140.0,
 					 STS2Gap = 28.0, STS2Side = 48.0, STS2StepHeight = 76.0;
 
-static UIColor *STS2Colour(uint32_t rgb) {
-	return [UIColor colorWithRed:((rgb >> 16) & 0xff) / 255.0 green:((rgb >> 8) & 0xff) / 255.0 blue:(rgb & 0xff) / 255.0 alpha:1.0];
+extern "C" int sts2_appearance_override(void);
+
+static UIUserInterfaceStyle STS2OverlayStyleForMode(int mode) {
+	if (mode == 1) {
+		return UIUserInterfaceStyleLight;
+	}
+	if (mode == 2) {
+		return UIUserInterfaceStyleDark;
+	}
+	return UIUserInterfaceStyleUnspecified;
 }
-#define STS2Canvas STS2Colour(0x0b0c0e)
-#define STS2Surface STS2Colour(0x16171a)
-#define STS2SurfaceElevated STS2Colour(0x202227)
-#define STS2Separator STS2Colour(0x2c2f36)
-#define STS2Ink STS2Colour(0xf5f6f8)
-#define STS2InkSecondary STS2Colour(0xa5aab4)
-#define STS2InkTertiary STS2Colour(0x878c96)
-#define STS2Accent STS2Colour(0x0a84ff)
-#define STS2AccentPressed STS2Colour(0x006ae0)
-#define STS2Success STS2Colour(0x30d158)
 
 static UIFont *STS2HeadingFont(CGFloat size) {
 	return [UIFont systemFontOfSize:size weight:UIFontWeightBold];
@@ -47,6 +45,11 @@ static UIFont *STS2HeadingFont(CGFloat size) {
 	return [CAShapeLayer class];
 }
 
+- (void)applyStrokeColor {
+	CAShapeLayer *shape = (CAShapeLayer *)self.layer;
+	shape.strokeColor = [self.lineColor resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+}
+
 - (void)layoutSubviews {
 	[super layoutSubviews];
 	CAShapeLayer *shape = (CAShapeLayer *)self.layer;
@@ -55,15 +58,45 @@ static UIFont *STS2HeadingFont(CGFloat size) {
 	[path moveToPoint:CGPointMake(midX, 0)];
 	[path addLineToPoint:CGPointMake(midX, CGRectGetHeight(self.bounds))];
 	shape.path = path.CGPath;
-	shape.strokeColor = self.lineColor.CGColor;
+	[self applyStrokeColor];
 	shape.fillColor = UIColor.clearColor.CGColor;
 	shape.lineWidth = (self.dashed ? 3.0 : 4.0) * self.unit;
 	shape.lineDashPattern = self.dashed ? @[ @(10.0 * self.unit), @(10.0 * self.unit) ] : nil;
 }
 
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+	[super traitCollectionDidChange:previousTraitCollection];
+	[self applyStrokeColor];
+}
+
 @end
 
-// Crisp dark checkmark drawn inside a completed step node to match ClimbRail.cs.
+// Step node circle whose CALayer border re-resolves cleanly across Light and Dark trait changes.
+@interface STS2StepDotView : UIView
+@property(strong, nonatomic) UIColor *ringColor;
+@end
+
+@implementation STS2StepDotView
+
+- (void)applyRingColor {
+	self.layer.borderColor = self.ringColor
+		? [self.ringColor resolvedColorWithTraitCollection:self.traitCollection].CGColor
+		: NULL;
+}
+
+- (void)layoutSubviews {
+	[super layoutSubviews];
+	[self applyRingColor];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+	[super traitCollectionDidChange:previousTraitCollection];
+	[self applyRingColor];
+}
+
+@end
+
+// Crisp white checkmark drawn inside a completed step node to match ClimbRail.cs.
 @interface STS2CheckmarkView : UIView
 @property(nonatomic) CGFloat unit;
 @end
@@ -85,7 +118,7 @@ static UIFont *STS2HeadingFont(CGFloat size) {
 	[path addLineToPoint:CGPointMake(cx - 2.0 * u, cy + 6.0 * u)];
 	[path addLineToPoint:CGPointMake(cx + 8.0 * u, cy - 6.0 * u)];
 	shape.path = path.CGPath;
-	shape.strokeColor = STS2Canvas.CGColor;
+	shape.strokeColor = UIColor.whiteColor.CGColor;
 	shape.fillColor = UIColor.clearColor.CGColor;
 	shape.lineWidth = 3.5 * u;
 	shape.lineCap = kCALineCapRound;
@@ -94,7 +127,7 @@ static UIFont *STS2HeadingFont(CGFloat size) {
 
 @end
 
-// Primary action button with an explicit pressed fill matching LauncherTheme.PrimaryButton.
+// Primary action button using UIKit's dynamic systemBlueColor in both Light and Dark Mode.
 @interface STS2PrimaryButton : UIButton
 @end
 
@@ -102,7 +135,7 @@ static UIFont *STS2HeadingFont(CGFloat size) {
 
 - (void)setHighlighted:(BOOL)highlighted {
 	[super setHighlighted:highlighted];
-	self.backgroundColor = highlighted ? STS2AccentPressed : STS2Accent;
+	self.backgroundColor = highlighted ? [UIColor.systemBlueColor colorWithAlphaComponent:0.82] : UIColor.systemBlueColor;
 }
 
 @end
@@ -143,7 +176,8 @@ static UIWindow *STS2KeyWindow(void) {
 	if (!self) {
 		return nil;
 	}
-	self.backgroundColor = STS2Canvas;
+	self.overrideUserInterfaceStyle = STS2OverlayStyleForMode(sts2_appearance_override());
+	self.backgroundColor = UIColor.systemGroupedBackgroundColor;
 	self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 	// The narrow side, so a landscape screen (a failure after the game turned) keeps the same sizes.
 	CGFloat unit = MIN(frame.size.width, frame.size.height) / STS2CanvasWidth;
@@ -153,19 +187,18 @@ static UIWindow *STS2KeyWindow(void) {
 	UILabel *wordmark = [[UILabel alloc] init];
 	wordmark.text = @"STS2 Mobile";
 	wordmark.font = [UIFont systemFontOfSize:46.0 * unit weight:UIFontWeightSemibold];
-	wordmark.textColor = STS2Ink;
+	wordmark.textColor = UIColor.labelColor;
 	wordmark.textAlignment = NSTextAlignmentCenter;
 
 	_title = [[UILabel alloc] init];
 	_title.font = STS2HeadingFont(STS2HeadingSize * unit);
-	_title.textColor = STS2Ink;
+	_title.textColor = UIColor.labelColor;
 	_title.numberOfLines = 0;
 
+	// Borderless inset grouped card matching iOS Settings and LauncherControls.Section.
 	UIView *stepsCard = [[UIView alloc] init];
-	stepsCard.backgroundColor = STS2Surface;
+	stepsCard.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
 	stepsCard.layer.cornerRadius = 32.0 * unit;
-	stepsCard.layer.borderWidth = MAX(1.0, 2.0 * unit);
-	stepsCard.layer.borderColor = STS2Separator.CGColor;
 	_steps = [[UIStackView alloc] init];
 	_steps.axis = UILayoutConstraintAxisVertical;
 	_steps.translatesAutoresizingMaskIntoConstraints = NO;
@@ -179,12 +212,12 @@ static UIWindow *STS2KeyWindow(void) {
 
 	_status = [[UILabel alloc] init];
 	_status.font = [UIFont systemFontOfSize:STS2BodySize * unit];
-	_status.textColor = STS2InkSecondary;
+	_status.textColor = UIColor.secondaryLabelColor;
 	_status.numberOfLines = 0;
 
 	_bar = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
-	_bar.progressTintColor = STS2Accent;
-	_bar.trackTintColor = STS2SurfaceElevated;
+	_bar.progressTintColor = UIColor.systemBlueColor;
+	_bar.trackTintColor = UIColor.systemFillColor;
 	_bar.layer.cornerRadius = 9.0 * unit;
 	_bar.clipsToBounds = YES;
 
@@ -192,7 +225,7 @@ static UIWindow *STS2KeyWindow(void) {
 	_scroll = [[UIScrollView alloc] init];
 	_scroll.alwaysBounceVertical = NO;
 	_scroll.showsVerticalScrollIndicator = YES;
-	_scroll.indicatorStyle = UIScrollViewIndicatorStyleWhite;
+	_scroll.indicatorStyle = UIScrollViewIndicatorStyleDefault;
 	_scroll.translatesAutoresizingMaskIntoConstraints = NO;
 
 	UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[ wordmark, _title, stepsCard, _status, _bar ]];
@@ -202,20 +235,20 @@ static UIWindow *STS2KeyWindow(void) {
 	[_scroll addSubview:column];
 
 	_dock = [[UIView alloc] init];
-	_dock.backgroundColor = STS2Canvas;
+	_dock.backgroundColor = UIColor.systemGroupedBackgroundColor;
 	_dock.translatesAutoresizingMaskIntoConstraints = NO;
 
 	UIView *dockDivider = [[UIView alloc] init];
-	dockDivider.backgroundColor = STS2Separator;
+	dockDivider.backgroundColor = UIColor.separatorColor;
 	dockDivider.translatesAutoresizingMaskIntoConstraints = NO;
 	[_dock addSubview:dockDivider];
 
 	_button = [STS2PrimaryButton buttonWithType:UIButtonTypeCustom];
-	_button.backgroundColor = STS2Accent;
+	_button.backgroundColor = UIColor.systemBlueColor;
 	_button.layer.cornerRadius = 30.0 * unit;
 	_button.titleLabel.font = [UIFont systemFontOfSize:46.0 * unit weight:UIFontWeightSemibold];
-	[_button setTitleColor:STS2Ink forState:UIControlStateNormal];
-	[_button setTitleColor:STS2Ink forState:UIControlStateHighlighted];
+	[_button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+	[_button setTitleColor:UIColor.whiteColor forState:UIControlStateHighlighted];
 	[_button addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
 	_button.translatesAutoresizingMaskIntoConstraints = NO;
 	[_dock addSubview:_button];
@@ -273,11 +306,11 @@ static UIWindow *STS2KeyWindow(void) {
 	UIView *dotSlot = [[UIView alloc] init];
 	dotSlot.translatesAutoresizingMaskIntoConstraints = NO;
 
-	UIView *dot = [[UIView alloc] init];
+	STS2StepDotView *dot = [[STS2StepDotView alloc] init];
 	dot.layer.cornerRadius = node / 2.0;
 	dot.layer.borderWidth = (state == 0 ? 0.0 : (state == 1 ? 5.0 : 3.0)) * unit;
-	dot.layer.borderColor = (state == 1 ? STS2Accent : STS2Separator).CGColor;
-	dot.backgroundColor = state == 0 ? STS2Success : STS2Surface;
+	dot.ringColor = state == 0 ? nil : (state == 1 ? UIColor.systemBlueColor : UIColor.separatorColor);
+	dot.backgroundColor = state == 0 ? UIColor.systemGreenColor : UIColor.secondarySystemGroupedBackgroundColor;
 	dot.translatesAutoresizingMaskIntoConstraints = NO;
 	[dotSlot addSubview:dot];
 
@@ -305,7 +338,7 @@ static UIWindow *STS2KeyWindow(void) {
 	} else if (state == 1) {
 		CGFloat inner = 18.0 * unit;
 		UIView *core = [[UIView alloc] init];
-		core.backgroundColor = STS2Accent;
+		core.backgroundColor = UIColor.systemBlueColor;
 		core.layer.cornerRadius = inner / 2.0;
 		core.translatesAutoresizingMaskIntoConstraints = NO;
 		[dot addSubview:core];
@@ -324,7 +357,7 @@ static UIWindow *STS2KeyWindow(void) {
 	UILabel *name = [[UILabel alloc] init];
 	name.text = label;
 	name.font = [UIFont systemFontOfSize:STS2StepSize * unit weight:(state == 1 ? UIFontWeightSemibold : UIFontWeightRegular)];
-	name.textColor = state == 1 ? STS2Ink : (state == 0 ? STS2InkSecondary : STS2InkTertiary);
+	name.textColor = state == 1 ? UIColor.labelColor : (state == 0 ? UIColor.secondaryLabelColor : UIColor.tertiaryLabelColor);
 
 	UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ dotSlot, name ]];
 	row.axis = UILayoutConstraintAxisHorizontal;
@@ -372,7 +405,7 @@ static UIWindow *STS2KeyWindow(void) {
 		STS2RailSegmentView *segment = [[STS2RailSegmentView alloc] init];
 		segment.dashed = !lowerDone;
 		segment.unit = _unit;
-		segment.lineColor = lowerDone ? STS2Success : STS2Separator;
+		segment.lineColor = lowerDone ? UIColor.systemGreenColor : UIColor.separatorColor;
 		segment.backgroundColor = UIColor.clearColor;
 		segment.translatesAutoresizingMaskIntoConstraints = NO;
 		[_steps insertSubview:segment atIndex:0];
@@ -400,6 +433,13 @@ static NSString *STS2Text(const char *text) {
 	return text ? [NSString stringWithUTF8String:text] : @"";
 }
 
+// Updates the overlay's overrideUserInterfaceStyle when native/appearance.mm applies a preference change.
+extern "C" void sts2_overlay_set_appearance(int mode) {
+	if (gOverlay) {
+		gOverlay.overrideUserInterfaceStyle = STS2OverlayStyleForMode(mode);
+	}
+}
+
 // Shows the screen, or updates it. A negative fraction hides the bar, and no button text hides the button.
 extern "C" __attribute__((visibility("default"))) void sts2_overlay_show(const char *steps, const char *title, const char *status, float fraction, const char *button) {
 	if (!gOverlay) {
@@ -410,6 +450,7 @@ extern "C" __attribute__((visibility("default"))) void sts2_overlay_show(const c
 		gOverlay = [[STS2SetupOverlay alloc] initWithFrame:window.bounds];
 		[window addSubview:gOverlay];
 	}
+	gOverlay.overrideUserInterfaceStyle = STS2OverlayStyleForMode(sts2_appearance_override());
 	[gOverlay setStepLine:STS2Text(steps)];
 	gOverlay.title.text = STS2Text(title);
 	gOverlay.status.text = STS2Text(status);

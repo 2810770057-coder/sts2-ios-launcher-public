@@ -1,48 +1,158 @@
 using System;
 using Godot;
+using STS2Mobile.Platform;
 
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// Neutral iOS Dark design system for the launcher: colors, Apple HIG type scale, spacing tokens,
-/// and Godot theme styles. Fonts are vendored under the SIL Open Font License in <c>fonts/</c>.
-/// No game art, font or icon is used.
+/// Apple iOS HIG design system for the launcher supporting both Light Mode and true neutral OLED Dark Mode,
+/// following iOS System Appearance or an explicit Light/Dark preference. Fonts are vendored under the SIL Open
+/// Font License in <c>fonts/</c>. No game art, font or icon is used.
 /// </summary>
 public static class LauncherTheme
 {
     // The portrait canvas is 1080 units wide, scaled to the device (~2.88 canvas units per iOS point on iPhone 11 Pro).
     public static readonly Vector2I PortraitCanvas = new(1080, 1920);
 
-    /// <summary>Primary screen background: neutral obsidian black.</summary>
-    public static readonly Color Canvas = new("0b0c0e");
-    /// <summary>Inset grouped card, row and field surface: neutral elevated charcoal.</summary>
-    public static readonly Color Surface = new("16171a");
+    public sealed record Palette(
+        Color Canvas,
+        Color Surface,
+        Color SurfaceElevated,
+        Color SubSurface,
+        Color Separator,
+        Color Hairline,
+        Color Ink,
+        Color InkSecondary,
+        Color InkTertiary,
+        Color OnAccent,
+        Color Accent,
+        Color AccentPressed,
+        Color AccentFill,
+        Color Success,
+        Color SuccessText,
+        Color SuccessFill,
+        Color Destructive,
+        Color DestructiveText,
+        Color DestructivePressed,
+        Color DestructiveFill,
+        Color NeutralWell,
+        Color SwitchOffTrack,
+        Color SegmentActiveFill,
+        Color CautionFill,
+        Color CautionBorder,
+        Color CautionText);
+
+    /// <summary>Apple iOS HIG Light palette: neutral #F2F2F7 grouped canvas, borderless #FFFFFF cards.</summary>
+    public static readonly Palette LightPalette = new(
+        Canvas: new("f2f2f7"),
+        Surface: new("ffffff"),
+        SurfaceElevated: new("e5e5ea"),
+        SubSurface: new("f2f2f7"),
+        Separator: new("c6c6c8"),
+        Hairline: new("e5e5ea"),
+        Ink: new("000000"),
+        InkSecondary: new("6c6c70"),
+        InkTertiary: new("8e8e93"),
+        OnAccent: new("ffffff"),
+        Accent: new("007aff"),
+        AccentPressed: new("0062cc"),
+        AccentFill: new("e5f1ff"),
+        Success: new("34c759"),
+        SuccessText: new("1f7a36"),
+        SuccessFill: new("e6f7ea"),
+        Destructive: new("ff3b30"),
+        DestructiveText: new("d70015"),
+        DestructivePressed: new("d70015"),
+        DestructiveFill: new("ffebe9"),
+        NeutralWell: new("8e8e93"),
+        SwitchOffTrack: new("d8d8dc"),
+        SegmentActiveFill: new("ffffff"),
+        CautionFill: new("ffebe9"),
+        CautionBorder: new("ff3b30"),
+        CautionText: new("d70015"));
+
+    /// <summary>Apple iOS HIG true neutral OLED Dark palette: #000000 canvas, borderless #1C1C1E cards.</summary>
+    public static readonly Palette DarkPalette = new(
+        Canvas: new("000000"),
+        Surface: new("1c1c1e"),
+        SurfaceElevated: new("2c2c2e"),
+        SubSurface: new("2c2c2e"),
+        Separator: new("38383a"),
+        Hairline: new("38383a"),
+        Ink: new("ffffff"),
+        InkSecondary: new("aeaeb2"),
+        InkTertiary: new("8e8e93"),
+        OnAccent: new("ffffff"),
+        Accent: new("0a84ff"),
+        AccentPressed: new("006ee6"),
+        AccentFill: new("13263e"),
+        Success: new("30d158"),
+        SuccessText: new("30d158"),
+        SuccessFill: new("132a1a"),
+        Destructive: new("ff453a"),
+        DestructiveText: new("ff453a"),
+        DestructivePressed: new("d9362c"),
+        DestructiveFill: new("2c1618"),
+        NeutralWell: new("636366"),
+        SwitchOffTrack: new("39393d"),
+        SegmentActiveFill: new("636366"),
+        CautionFill: new("2c1618"),
+        CautionBorder: new("ff453a"),
+        CautionText: new("ffffff"));
+
+    private static readonly LauncherAppearanceState Appearance = new();
+
+    public static bool IsDark => Appearance.IsDark;
+    public static LauncherAppearanceMode ActiveMode => Appearance.ActiveMode;
+    public static LauncherAppearanceMode SavedMode => Appearance.SavedMode;
+    public static Palette Current => IsDark ? DarkPalette : LightPalette;
+
+    /// <summary>Primary screen background: iOS grouped canvas.</summary>
+    public static Color Canvas => Current.Canvas;
+    /// <summary>Borderless inset grouped card and row surface.</summary>
+    public static Color Surface => Current.Surface;
     /// <summary>Pressed row state, secondary button fill, pill and track background.</summary>
-    public static readonly Color SurfaceElevated = new("202227");
-    /// <summary>Crisp hairline dividers and subtle card outlines.</summary>
-    public static readonly Color Separator = new("2c2f36");
-    /// <summary>Primary text: neutral crisp white.</summary>
-    public static readonly Color Ink = new("f5f6f8");
-    /// <summary>Secondary labels, descriptions, metadata and chevrons.</summary>
-    public static readonly Color InkSecondary = new("a5aab4");
-    /// <summary>Placeholders, waiting steps and quiet captions (WCAG AA >= 4.5:1 on Surface and SurfaceElevated).</summary>
-    public static readonly Color InkTertiary = new("878c96");
-    /// <summary>iOS Dark system blue: primary actions, navigation back, progress and focus.</summary>
-    public static readonly Color Accent = new("0a84ff");
+    public static Color SurfaceElevated => Current.SurfaceElevated;
+    /// <summary>Nested stat cell and form input surface inside a card.</summary>
+    public static Color SubSurface => Current.SubSurface;
+    /// <summary>Hairline navigation/dock dividers, waiting steps and scroll grabbers.</summary>
+    public static Color Separator => Current.Separator;
+    /// <summary>Subtle inset row divider inside grouped cards.</summary>
+    public static Color Hairline => Current.Hairline;
+    /// <summary>Primary label ink.</summary>
+    public static Color Ink => Current.Ink;
+    /// <summary>Secondary labels, descriptions, metadata and footers (WCAG AA >= 4.5:1).</summary>
+    public static Color InkSecondary => Current.InkSecondary;
+    /// <summary>Placeholders, waiting steps, disclosure chevrons and disabled text.</summary>
+    public static Color InkTertiary => Current.InkTertiary;
+    /// <summary>Crisp white foreground for solid accent/destructive buttons, glyphs and checkmarks.</summary>
+    public static Color OnAccent => Current.OnAccent;
+    /// <summary>iOS system blue: primary actions, navigation back, progress and focus.</summary>
+    public static Color Accent => Current.Accent;
     /// <summary>Pressed primary button fill.</summary>
-    public static readonly Color AccentPressed = new("006ae0");
-    /// <summary>Subtle accent tint surface for informational callouts and active pills.</summary>
-    public static readonly Color AccentTint = new("122238");
-    /// <summary>iOS Dark system green: completed steps, active switches and success states.</summary>
-    public static readonly Color Success = new("30d158");
-    /// <summary>Subtle success tint surface.</summary>
-    public static readonly Color SuccessTint = new("13261b");
-    /// <summary>iOS Dark system red: destructive actions and failure notices.</summary>
-    public static readonly Color Destructive = new("ff453a");
-    /// <summary>Subtle destructive tint surface.</summary>
-    public static readonly Color DestructiveTint = new("2b1517");
-    /// <summary>Cool cyan-blue accent for neutral highlight badges.</summary>
-    public static readonly Color Info = new("64d2ff");
+    public static Color AccentPressed => Current.AccentPressed;
+    /// <summary>Soft accent fill for action pills and status badges.</summary>
+    public static Color AccentFill => Current.AccentFill;
+    /// <summary>iOS system green: completed steps, active switches, dots and icon wells.</summary>
+    public static Color Success => Current.Success;
+    /// <summary>Accessible green text on light and dark card surfaces.</summary>
+    public static Color SuccessText => Current.SuccessText;
+    /// <summary>Soft success fill for notices and status pills.</summary>
+    public static Color SuccessFill => Current.SuccessFill;
+    /// <summary>iOS system red: solid destructive actions and icon wells.</summary>
+    public static Color Destructive => Current.Destructive;
+    /// <summary>Accessible red text on light and dark surfaces.</summary>
+    public static Color DestructiveText => Current.DestructiveText;
+    /// <summary>Pressed solid destructive fill.</summary>
+    public static Color DestructivePressed => Current.DestructivePressed;
+    /// <summary>Soft destructive fill for error notices, danger buttons and delete pills.</summary>
+    public static Color DestructiveFill => Current.DestructiveFill;
+    /// <summary>Neutral iOS Settings rounded-square icon well fill.</summary>
+    public static Color NeutralWell => Current.NeutralWell;
+    /// <summary>Unselected iOS toggle switch track.</summary>
+    public static Color SwitchOffTrack => Current.SwitchOffTrack;
+    /// <summary>Selected iOS segmented control pill.</summary>
+    public static Color SegmentActiveFill => Current.SegmentActiveFill;
 
     public const int LargeTitleSize = 84;
     public const int NavTitleSize = 46;
@@ -78,6 +188,28 @@ public static class LauncherTheme
     public static Font BodyStrong => Loaded.Value.BodyStrong;
     public static Font Figures => Loaded.Value.Figures;
 
+    /// <summary>
+    /// Reloads the persisted preference from disk and resolves the effective Light/Dark palette against
+    /// <c>STS2_APPEARANCE</c> and live iOS System Appearance, syncing UIKit's window override when needed.
+    /// Returns true if the active palette changed (or on the first call).
+    /// </summary>
+    public static bool SyncAppearance(string launcherFolder) =>
+        Appearance.SyncFromDisk(launcherFolder, OS.GetEnvironment(LauncherAppearance.EnvOverride), DeviceAppearance.IsSystemDark, DeviceAppearance.SetOverride);
+
+    /// <summary>
+    /// Applies a newly saved preference in memory without re-reading disk, syncing UIKit's override when needed.
+    /// Returns true if the active palette changed.
+    /// </summary>
+    public static bool ApplySavedAppearance(LauncherAppearanceMode saved) =>
+        Appearance.ApplySaved(saved, OS.GetEnvironment(LauncherAppearance.EnvOverride), DeviceAppearance.IsSystemDark, DeviceAppearance.SetOverride);
+
+    /// <summary>
+    /// Polls live iOS System Appearance without touching disk; no-ops while effective mode is Light or Dark.
+    /// Returns true only when the active palette flipped.
+    /// </summary>
+    public static bool PollSystemAppearance() =>
+        Appearance.PollSystem(DeviceAppearance.IsSystemDark);
+
     /// <summary>Device noun for UI prose: "iPad" on iPad form factors, "iPhone" otherwise.</summary>
     public static string DeviceNoun()
     {
@@ -95,9 +227,10 @@ public static class LauncherTheme
     /// <summary>The theme every launcher control inherits from its root.</summary>
     public static Theme Create()
     {
+        var p = Current;
         var theme = new Theme { DefaultFont = Body, DefaultFontSize = BodySize };
 
-        theme.SetColor("font_color", "Label", Ink);
+        theme.SetColor("font_color", "Label", p.Ink);
 
         theme.SetTypeVariation(PrimaryButton, "Button");
         theme.SetTypeVariation(CautionButton, "Button");
@@ -107,40 +240,40 @@ public static class LauncherTheme
         theme.SetTypeVariation(AccentQuietButton, "Button");
         theme.SetTypeVariation(RowButton, "Button");
 
-        StyleButton(theme, "Button", SurfaceElevated, Separator, Ink, ButtonSize, SurfaceElevated.Lerp(Ink, 0.08f));
-        StyleButton(theme, PrimaryButton, Accent, Accent, Ink, ButtonSize, AccentPressed);
-        StyleButton(theme, CautionButton, DestructiveTint, Destructive, Ink, ButtonSize, DestructiveTint.Lerp(Destructive, 0.28f), borderWidth: 3);
-        StyleButton(theme, DangerButton, DestructiveTint, Destructive, Destructive, ButtonSize, DestructiveTint.Lerp(Destructive, 0.2f));
-        StyleButton(theme, DestructiveFillButton, Destructive, Destructive, Ink, ButtonSize, Destructive.Lerp(Canvas, 0.25f));
-        StyleQuiet(theme, QuietButton, InkSecondary, Ink);
-        StyleQuiet(theme, AccentQuietButton, Accent, AccentPressed);
+        StyleButton(theme, "Button", p.SurfaceElevated, Colors.Transparent, p.Ink, ButtonSize, p.SurfaceElevated.Lerp(p.Ink, 0.10f), borderWidth: 0);
+        StyleButton(theme, PrimaryButton, p.Accent, Colors.Transparent, p.OnAccent, ButtonSize, p.AccentPressed, borderWidth: 0);
+        StyleButton(theme, CautionButton, p.CautionFill, p.CautionBorder, p.CautionText, ButtonSize, p.CautionFill.Lerp(p.CautionBorder, 0.22f), borderWidth: 3);
+        StyleButton(theme, DangerButton, p.DestructiveFill, Colors.Transparent, p.DestructiveText, ButtonSize, p.DestructiveFill.Lerp(p.Destructive, 0.18f), borderWidth: 0);
+        StyleButton(theme, DestructiveFillButton, p.Destructive, Colors.Transparent, p.OnAccent, ButtonSize, p.DestructivePressed, borderWidth: 0);
+        StyleQuiet(theme, QuietButton, p.InkSecondary, p.Ink);
+        StyleQuiet(theme, AccentQuietButton, p.Accent, p.AccentPressed);
         StyleRow(theme);
 
-        var field = Box(Surface, Separator, 2, FieldRadius, 32, 20);
-        var focused = Box(Surface, Accent, 3, FieldRadius, 32, 20);
+        var field = Box(p.SubSurface, p.Separator, 2, FieldRadius, 32, 20);
+        var focused = Box(p.SubSurface, p.Accent, 3, FieldRadius, 32, 20);
         theme.SetStylebox("normal", "LineEdit", field);
         theme.SetStylebox("focus", "LineEdit", focused);
         theme.SetStylebox("read_only", "LineEdit", field);
-        theme.SetColor("font_color", "LineEdit", Ink);
-        theme.SetColor("font_placeholder_color", "LineEdit", InkTertiary);
-        theme.SetColor("caret_color", "LineEdit", Accent);
-        theme.SetColor("selection_color", "LineEdit", AccentTint);
+        theme.SetColor("font_color", "LineEdit", p.Ink);
+        theme.SetColor("font_placeholder_color", "LineEdit", p.InkTertiary);
+        theme.SetColor("caret_color", "LineEdit", p.Accent);
+        theme.SetColor("selection_color", "LineEdit", p.AccentFill);
         theme.SetFontSize("font_size", "LineEdit", BodySize);
 
-        theme.SetStylebox("background", "ProgressBar", Box(SurfaceElevated, Colors.Transparent, 0, 9, 0, 0));
-        theme.SetStylebox("fill", "ProgressBar", Box(Accent, Colors.Transparent, 0, 9, 0, 0));
+        theme.SetStylebox("background", "ProgressBar", Box(p.SurfaceElevated, Colors.Transparent, 0, 9, 0, 0));
+        theme.SetStylebox("fill", "ProgressBar", Box(p.Accent, Colors.Transparent, 0, 9, 0, 0));
 
         // Thin neutral scrollbars matching iOS scroll indicators.
         var scrollEmpty = new StyleBoxEmpty();
-        var grabber = Box(Separator, Colors.Transparent, 0, 5, 4, 4);
-        var grabberHighlight = Box(InkTertiary, Colors.Transparent, 0, 5, 4, 4);
+        var grabber = Box(p.Separator, Colors.Transparent, 0, 5, 4, 4);
+        var grabberHighlight = Box(p.InkTertiary, Colors.Transparent, 0, 5, 4, 4);
         theme.SetStylebox("scroll", "VScrollBar", scrollEmpty);
         theme.SetStylebox("scroll_focus", "VScrollBar", scrollEmpty);
         theme.SetStylebox("grabber", "VScrollBar", grabber);
         theme.SetStylebox("grabber_highlight", "VScrollBar", grabberHighlight);
         theme.SetStylebox("grabber_pressed", "VScrollBar", grabberHighlight);
 
-        var sepLine = new StyleBoxFlat { BgColor = Separator, ContentMarginTop = 1, ContentMarginBottom = 1 };
+        var sepLine = new StyleBoxFlat { BgColor = p.Hairline, ContentMarginTop = 1, ContentMarginBottom = 1 };
         theme.SetStylebox("separator", "HSeparator", sepLine);
         theme.SetConstant("separation", "HSeparator", 2);
 
@@ -170,8 +303,9 @@ public static class LauncherTheme
         return button;
     }
 
-    public static StyleBoxFlat CardBox(Color? fill = null, Color? border = null, int borderWidth = 2, int radius = CardRadius, int padX = 36, int padY = 28) =>
-        Box(fill ?? Surface, border ?? Separator, borderWidth, radius, padX, padY);
+    /// <summary>Borderless iOS inset grouped card surface.</summary>
+    public static StyleBoxFlat CardBox(Color? fill = null, Color? border = null, int borderWidth = 0, int radius = CardRadius, int padX = 36, int padY = 28) =>
+        Box(fill ?? Surface, border ?? Colors.Transparent, borderWidth, radius, padX, padY);
 
     public static StyleBoxFlat Box(Color fill, Color border, int borderWidth, int radius, int padX = 28, int padY = 16) => new()
     {
@@ -214,12 +348,12 @@ public static class LauncherTheme
         return new FontVariation { BaseFont = font, VariationOpentype = new Godot.Collections.Dictionary { { tag, weight } } };
     }
 
-    private static void StyleButton(Theme theme, string type, Color fill, Color border, Color text, int size, Color pressedFill, int borderWidth = 2)
+    private static void StyleButton(Theme theme, string type, Color fill, Color border, Color text, int size, Color pressedFill, int borderWidth = 0)
     {
-        int width = border == fill ? 0 : borderWidth;
+        int width = border == Colors.Transparent || border == fill ? 0 : borderWidth;
         var normal = Box(fill, border, width, ButtonRadius, 32, 18);
-        var pressed = Box(pressedFill, border == fill ? pressedFill : border, width, ButtonRadius, 32, 18);
-        var disabled = Box(SurfaceElevated, Separator, 2, ButtonRadius, 32, 18);
+        var pressed = Box(pressedFill, width == 0 ? Colors.Transparent : border, width, ButtonRadius, 32, 18);
+        var disabled = Box(SurfaceElevated, Colors.Transparent, 0, ButtonRadius, 32, 18);
         theme.SetStylebox("normal", type, normal);
         theme.SetStylebox("hover", type, normal);
         theme.SetStylebox("pressed", type, pressed);

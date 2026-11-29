@@ -1,5 +1,6 @@
 using STS2Mobile.GamePatcher;
 using STS2Mobile.Launcher;
+using STS2Mobile.Platform;
 using STS2Mobile.Steam.Auth;
 using STS2Mobile.Steam.Connection;
 using STS2Mobile.Steam.Depot;
@@ -101,11 +102,56 @@ public sealed class LauncherUiTests
         Assert.Contains("This iPad", SteamAccount.NoPasscodeFor(device));
         Assert.Contains("this iPad", SteamAccount.Describe(lockToken: true, tokenLocked: false, device));
         Assert.Contains("this iPad", ToolsScreen.QuestionFor(device));
+        Assert.Contains("this iPad", ToolsScreen.ClearShaderCacheQuestionFor(device));
         Assert.Contains("this iPad", ToolsScreen.Status(UnlockAllState.Offered, device));
         Assert.Contains("This iPad", ModSignIn.NoPasscodeFor(device));
         Assert.Contains("this iPad", AboutScreen.Status(("1.4.0", "1"), device));
         Assert.Contains("this iPad", SignInFailure.Describe(new SteamTokenUnavailableException(new InvalidOperationException("denied")), device));
         Assert.Contains("this iPad", CloudDiagnostics.Describe(new SteamTokenUnavailableException(), "download", device));
         Assert.Contains("This iPad ran out of storage space", CloudDiagnostics.Describe(new IOException("full", 28), "download", device));
+        Assert.Contains("this iPad", SettingsScreen.CoolDownSubtitle(device));
+        Assert.DoesNotContain("iPhone", SettingsScreen.CoolDownSubtitle(device));
+    }
+
+    [Fact]
+    public void SettingsScreenMapsAppearanceOrientationScreenFitAndBatteryChoices()
+    {
+        Assert.Equal(LauncherAppearanceMode.System, SettingsScreen.AppearanceForIndex(0));
+        Assert.Equal(LauncherAppearanceMode.Light, SettingsScreen.AppearanceForIndex(1));
+        Assert.Equal(LauncherAppearanceMode.Dark, SettingsScreen.AppearanceForIndex(2));
+        Assert.Equal(LauncherAppearanceMode.System, SettingsScreen.AppearanceForIndex(99));
+
+        Assert.Equal(ScreenFit.SafeArea, SettingsScreen.ScreenFitForIndex(0));
+        Assert.Equal(ScreenFit.FullScreen, SettingsScreen.ScreenFitForIndex(1));
+
+        var startPortrait = SettingsScreen.WithStartInPortrait(PhoneGraphicsSettings.Default, true);
+        Assert.True(startPortrait.StartInPortrait);
+        Assert.True(startPortrait.PortraitMode);
+        Assert.True(startPortrait.PortraitDefault);
+        Assert.Contains("landscape", SettingsScreen.DisplayFooter(startPortrait));
+
+        var startLandscape = SettingsScreen.WithStartInPortrait(startPortrait, false);
+        Assert.False(startLandscape.StartInPortrait);
+        Assert.False(startLandscape.PortraitMode);
+        Assert.False(startLandscape.PortraitDefault);
+        Assert.Contains("black side bars", SettingsScreen.DisplayFooter(startLandscape));
+        Assert.Contains("edge-to-edge", SettingsScreen.DisplayFooter(startLandscape with { ScreenFit = ScreenFit.FullScreen }));
+
+        var off = SettingsScreen.WithBatteryPresetIndex(PhoneGraphicsSettings.Default, 0);
+        Assert.Equal(BatteryPreset.Off, off.Preset);
+        Assert.Equal(SettingsScreen.PresetOptions, SettingsScreen.BatteryPresetOptions(off));
+        Assert.Equal(0, SettingsScreen.BatteryPresetIndex(off));
+
+        var custom = SettingsScreen.WithResolutionIndex(off, 1);
+        Assert.Equal(RenderResolution.Reduced, custom.Resolution);
+        Assert.Equal(BatteryPreset.Custom, custom.Preset);
+        Assert.Equal(SettingsScreen.PresetOptionsWithCustom, SettingsScreen.BatteryPresetOptions(custom));
+        Assert.Equal(3, SettingsScreen.BatteryPresetIndex(custom));
+        Assert.Equal(custom, SettingsScreen.WithBatteryPresetIndex(custom, 3));
+
+        Assert.False(SettingsScreen.IsResolutionPending(PhoneGraphicsSettings.Default, 2.0 / 3.0));
+        Assert.True(SettingsScreen.IsResolutionPending(off, 2.0 / 3.0));
+        Assert.Contains("Safe area", SettingsScreen.Summary(LauncherAppearanceMode.System, PhoneGraphicsSettings.Default));
+        Assert.Contains("Full screen", SettingsScreen.Summary(LauncherAppearanceMode.Dark, startPortrait with { ScreenFit = ScreenFit.FullScreen }));
     }
 }

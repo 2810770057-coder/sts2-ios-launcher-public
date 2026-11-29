@@ -59,6 +59,7 @@ public sealed record EntryScreen(EntryKind Kind, string Heading, string Status, 
     public const string CloudSavesRow = "Cloud saves";
     public const string AccountRow = "Steam account";
     public const string ModsRow = "Mods";
+    public const string SettingsRow = "Settings";
     public const string ToolsRow = "Tools";
     public const string AboutRow = "About";
 
@@ -83,6 +84,7 @@ public sealed record EntryScreen(EntryKind Kind, string Heading, string Status, 
             new(CloudSavesRow, ""),
             new(AccountRow, facts.AccountName ?? "Signed in"),
             new(ModsRow, facts.ModChangesPending ? "Changes apply after reopening" : facts.ModsEnabled ? "On" : "Off"),
+            new(SettingsRow, ""),
             new(ToolsRow, ToolsScreen.RowValue(facts.UnlockAllQueued)),
             new(AboutRow, facts.AppVersion ?? ""),
         ];

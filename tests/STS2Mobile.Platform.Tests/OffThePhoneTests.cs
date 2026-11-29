@@ -32,6 +32,9 @@ public class OffThePhoneTests
         DeviceHaptics.Success();
         DeviceHaptics.Warning();
         DeviceHaptics.Error();
+        Assert.Equal(DeviceAppearance.Unknown, DeviceAppearance.SystemStyle());
+        Assert.False(DeviceAppearance.IsSystemDark());
+        DeviceAppearance.SetOverride(LauncherAppearanceMode.Dark);
     }
 
     [Fact]

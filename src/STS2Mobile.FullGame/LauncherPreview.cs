@@ -8,9 +8,12 @@ namespace STS2Mobile.FullGame;
 
 /// <summary>
 /// <c>STS2_SCREEN=&lt;name&gt;</c> opens one launcher screen with made-up content and does nothing else, for a screenshot of it with nobody
-/// there. Nothing goes to Steam and no file is touched. Names: start, home, mods, workshop, workshop-item, failed, version, version-update, version-stable, version-offline,
-/// switch, notprepared, cloud, account, account-signout, tools, tools-confirm, tools-queued, tools-unavailable, about, download, progress, prepare, choice, delete, credentials, guard, qr, reopen, downloaded,
-/// notdownloaded, cloudgot, deleted, and for the cloud screen cloudget, cloudsend, cloudsenddry, cloudsent, cloudnotsent, cloudnothing.
+/// there. Nothing goes to Steam and no file is touched. Names: start, home, home-mods, mods-empty, mods, workshop, workshop-item,
+/// mods-pending, mods-callouts, mods-refused, mods-code, mods-relay, mods-delete, failed, version, version-update, version-stable,
+/// version-offline, switch, notprepared, cloud, cloud-modded, cloud-error, backups, backups-empty, backup-restore, account,
+/// account-signout, settings, settings-custom, tools, tools-confirm, tools-queued, tools-unavailable, about, download, progress,
+/// prepare, choice, delete, credentials, guard, qr, reopen, downloaded, notdownloaded, cloudgot, deleted, and for the cloud screen
+/// cloudget, cloudsend, cloudsenddry, cloudsent, cloudnotsent, cloudnothing.
 /// </summary>
 public static class LauncherPreview
 {
@@ -40,11 +43,18 @@ public static class LauncherPreview
 
     private static readonly SaveBackupEntry[] PreviewBackups =
     [
+        new("20261129T180000Z-manual", new System.DateTime(2026, 11, 29, 18, 0, 0, System.DateTimeKind.Utc), SaveBackupKind.Manual, 42, 2, 155, 520_000, HasModded: true),
         new("20261124T133000Z", new System.DateTime(2026, 11, 24, 13, 30, 0, System.DateTimeKind.Utc), SaveBackupKind.BeforeCloudGet, 42, 2, 153, 512_000, HasModded: true),
         new("20261123T211000Z-steam-cloud", new System.DateTime(2026, 11, 23, 21, 10, 0, System.DateTimeKind.Utc), SaveBackupKind.BeforeCloudSend, 4, 1, 0, 94_200, HasModded: false),
         new("20261120T090000Z-before-beta", new System.DateTime(2026, 11, 20, 9, 0, 0, System.DateTimeKind.Utc), SaveBackupKind.BeforeSwitchToBeta, 39, 2, 148, 488_000, HasModded: false),
         new("20261118T184500Z-before-unlock-all", new System.DateTime(2026, 11, 18, 18, 45, 0, System.DateTimeKind.Utc), SaveBackupKind.BeforeUnlockAll, 36, 2, 142, 460_000, HasModded: false),
     ];
+
+    private static readonly StorageBreakdown PreviewStorage = new(
+        GameBytes: 1_310_000_000,
+        ModsBytes: 24_500_000,
+        SaveBackupsBytes: 2_100_000,
+        ShaderCacheBytes: 38_400_000);
 
     public static void Show(LauncherView view, string name)
     {
@@ -174,18 +184,27 @@ public static class LauncherPreview
             case "account":
                 view.ShowAccount("player_one", lockToken: true, tokenLocked: true);
                 break;
+            case "settings":
+                view.ShowSettings(LauncherAppearanceMode.System, PhoneGraphicsSettings.Default, appliedFactor: PhoneGraphicsSettings.Default.ResolutionFactor);
+                break;
+            case "settings-custom":
+                view.ShowSettings(
+                    LauncherAppearanceMode.Dark,
+                    PhoneGraphicsSettings.Default with { Resolution = RenderResolution.Full, LowerIdleFrameRate = true, CoolDownWhenHot = false, PortraitMode = true, PortraitDefault = true, ScreenFit = ScreenFit.FullScreen },
+                    appliedFactor: PhoneGraphicsSettings.Default.ResolutionFactor);
+                break;
             case "tools":
-                view.ShowTools(UnlockAllState.Offered, backupCount: 4);
+                view.ShowTools(UnlockAllState.Offered, backupCount: 5, storage: PreviewStorage, canShareLog: true);
                 break;
             case "tools-confirm":
                 view.ShowChoice(ToolsScreen.QuestionFor(device), ToolsScreen.ConfirmLabel, ToolsScreen.KeepLabel, canGoBack: true, heading: ToolsScreen.Heading);
                 break;
             case "tools-queued":
                 view.SetNotice(ToolsScreen.Queued("save-backups/20261124T050000Z-before-unlock-all"));
-                view.ShowTools(UnlockAllState.Queued);
+                view.ShowTools(UnlockAllState.Queued, backupCount: 5, storage: PreviewStorage, canShareLog: true);
                 break;
             case "tools-unavailable":
-                view.ShowTools(UnlockAllState.Unavailable);
+                view.ShowTools(UnlockAllState.Unavailable, backupCount: 5, storage: PreviewStorage, canShareLog: true);
                 break;
             case "about":
                 view.ShowAbout(("1.0.0", "1.0.0"));

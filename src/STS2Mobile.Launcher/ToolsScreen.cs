@@ -12,8 +12,9 @@ public enum UnlockAllState
 }
 
 /// <summary>
-/// What the player reads on the Tools screen, whose one tool is Unlock all: the game's own <c>unlock all</c> console command, queued here
-/// and applied when the game starts next. The labels are also what <c>STS2_AUTO_TAP</c> presses.
+/// What the player reads on the Tools screen: storage breakdown, shader cache reset, Save backups shortcut,
+/// Share game log, and Unlock all (the game's own <c>unlock all</c> console command, queued here and applied
+/// when the game starts next). The labels are also what <c>STS2_AUTO_TAP</c> presses.
 /// </summary>
 public static class ToolsScreen
 {
@@ -23,6 +24,18 @@ public static class ToolsScreen
     public const string KeepLabel = "Cancel";
     public const string CancelQueuedLabel = "Cancel Unlock all";
     public const string Working = "Copying your saves to a backup...";
+    public const string ClearShaderCacheLabel = "Clear shader cache";
+    public const string ClearShaderCacheWorking = "Clearing shader cache...";
+    public const string ShareGameLogLabel = "Share game log";
+
+    public static string ClearShaderCacheQuestionFor(string device = "iPhone") =>
+        $"Clear the shader cache on this {device}?\nYour game files, saves, and mods stay untouched. The next time you open the app, it will re-warm effects (this takes a few minutes) so shaders compile cleanly without redownloading the game.";
+
+    public static Notice ShaderCacheCleared(string freedSize) => Notice.Success("Shader cache cleared",
+        $"Freed {freedSize}. Shaders will re-warm the next time you open the app. Your game files and saves stay untouched.");
+
+    public static Notice ShaderCacheClearFailed(Exception error) => Notice.Failure("Shader cache not cleared",
+        "The shader cache could not be cleared (" + error.GetType().Name + "). Try again.");
 
     private const string What = "Unlock all marks every card, relic, potion, monster, event and act as discovered, reveals every epoch on the timeline and opens every ascension, as the game's own unlock all command does. It changes the save profile the game opens with; with mods on, that is the game's separate saves for mods. Runs in progress are kept.";
 

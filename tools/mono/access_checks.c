@@ -42,7 +42,7 @@ ignores_access_checks_to (MonoClass *accessing, MonoClass *accessed)
     int ignores = 0;
     for (int i = 0; i < attributes->num_attrs && !ignores; i++) {
         MonoCustomAttrEntry *entry = &attributes->attrs[i];
-        if (!entry->ctor || entry->data_size < 4)
+        if (!entry->ctor || !entry->data || entry->data_size < 4)
             continue;
         MonoClass *type = mono_method_get_class (entry->ctor);
         if (strcmp (mono_class_get_name (type), "IgnoresAccessChecksToAttribute") != 0 ||
@@ -52,8 +52,15 @@ ignores_access_checks_to (MonoClass *accessing, MonoClass *accessed)
         const char *data = (const char *)entry->data, *text;
         if (data[0] != 1 || data[1] != 0 || (uint8_t)data[2] == 0xFF)
             continue;
+        uint8_t lead = (uint8_t)data[2];
+        uint32_t encoded_size = (lead & 0x80) == 0 ? 1 : (lead & 0xC0) == 0x80 ? 2 : 4;
+        if (entry->data_size < 2 + encoded_size)
+            continue;
         uint32_t length = mono_metadata_decode_value (data + 2, &text);
-        ignores = text + length <= data + entry->data_size && names_assembly (text, length, name);
+        const char *end = data + entry->data_size;
+        if (text < data || text > end)
+            continue;
+        ignores = length <= (size_t)(end - text) && names_assembly (text, length, name);
     }
     mono_custom_attrs_free (attributes);
     return ignores;

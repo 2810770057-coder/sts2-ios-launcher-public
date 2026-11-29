@@ -120,20 +120,29 @@ minutes) and warms up its effects (about 6 minutes, once). Keep the app open mea
 it carries on where it stopped. When it asks, close the app and open it again.
 
 After that it opens on **Play**, which starts the game without connecting to Steam, so you can play offline:
-your ownership was already checked when you signed in and downloaded. Below it, **Game version** updates,
-switches or deletes the game, **Cloud saves** gets your saves from Steam Cloud or sends them there, **Steam
-account** changes the account or signs out, **Mods** manages mods, **Tools** offers **Unlock all** (the game's
-own `unlock all` command, applied when the game starts next, after a backup of your saves), and **About** shows
-the app's version, what it sends where, and the components it holds. None of them touch your saves without
-asking. After Unlock all, do not press Send under Cloud saves if you want to keep the progress you have on a
-computer.
+your ownership was already checked when you signed in and downloaded. Below it, **Settings** configures
+Appearance (`System`, `Light` or `Dark`), launch orientation (`Start in Landscape` or `Start in Portrait`),
+landscape screen fit (`Safe area` or `Full screen`), Battery saver, Render resolution, Lower FPS when idle, and
+Cool down when hot; **Game version** updates, switches or deletes the game; **Cloud saves** gets your saves
+from Steam Cloud, sends them there, or opens **Save backups**; **Steam account** changes the account or signs
+out; **Mods** manages mods; **Tools** shows a storage breakdown (game files, mods, save backups, and shader
+cache), offers **Clear shader cache** (re-warms effects on the next launch without redownloading the game),
+**Save backups** (manual backups, validated `.zip` save export/import via Files and the Share Sheet, and
+automatic backups made before Cloud Get, Cloud Send, branch switches, Unlock all, restores, and imports),
+**Share game log**, and **Unlock all** (the game's own `unlock all` command, applied when the game starts
+next, after a backup of your saves); and **About** shows the app's version, what it sends where, and the
+components it holds. None of them touch your saves without asking. After Unlock all, do not press Send under
+Cloud saves if you want to keep the progress you have on a computer.
 
 ## Playing in portrait
 
-The game starts in landscape and plays as it does on a desktop, with a touch as the mouse. To play with the
-iPhone upright, open the game's **Settings > Graphics** and turn on **Portrait Mode**; the game turns at once,
-also in the middle of a run, and turning it off goes back to landscape. **Set Portrait as Default**, shown
-while Portrait Mode is on, starts the game upright the next time.
+The game starts in landscape and plays as it does on a desktop, with a touch as the mouse. By default, landscape
+uses **Safe area** screen fit, adding black side bars beside the notch or Dynamic Island so nothing at the
+edges is clipped; you can switch live between **Safe area** and **Full screen** (edge-to-edge) in the game's
+**Settings > Graphics** or in launcher **Settings**. To play with the iPhone upright, open the game's
+**Settings > Graphics** and turn on **Portrait Mode** (or pick **Start in Portrait** in launcher **Settings**);
+the game turns at once, also in the middle of a run, and turning it off goes back to landscape. **Set Portrait
+as Default**, shown while Portrait Mode is on, starts the game upright the next time.
 
 In portrait every screen is laid out for the narrow screen, with buttons and text sized for a finger:
 
@@ -279,7 +288,11 @@ When the app prepares the game on your iPhone, it patches the game's code
   is uploaded to anyone.
 - LAN play's raw network sockets are refused.
 
-The app's own log (`Documents/full-game-startup.log`) stays on the iPhone and is never sent anywhere.
+The app's own log (`Documents/full-game-startup.log`), the previous launch's log (`Documents/full-game-previous.log`),
+the last actual game launch's log (`Documents/full-game-last-game.log`), and GPU/stall diagnostics (`Documents/watch.log`)
+stay on the iPhone and are never sent anywhere automatically. When you choose, you can share the last game launch's log
+(including `watch.log` when present) through the iOS share sheet from **Tools > Share game log** or **Mods > Share game log**;
+the shared log includes your Steam account number (no password or sign-in token).
 
 ### Multiplayer
 
@@ -291,6 +304,10 @@ The app's own log (`Documents/full-game-startup.log`) stays on the iPhone and is
 
 - **Import from Files** sees only the one zip you choose, as a copy. Paths that leave the mod's folder, links
   and oversized files are refused (`src/STS2Mobile.Platform/ModPackageImport.cs`).
+- **Save backups > Export saves / Import saves** exports your account's saves under `steam/<account>/` through
+  the iOS share sheet only when you press Export; Import sees only the chosen `.zip` copy, rejects links,
+  duplicate or escaping paths, and oversized archives (`src/STS2Mobile.Platform/SaveArchive.cs`), preserves your
+  device `settings.save`, and creates a safety backup before replacing saves.
 - Code mods are trusted code, as on a PC: the app reads what their assemblies reach (the network, native
   code) and says so before adding one, names a pack that holds scripts without reading what they do, and
   refuses nothing for it, which is not a sandbox. A code mod that has

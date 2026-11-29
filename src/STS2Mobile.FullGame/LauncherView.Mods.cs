@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using STS2Mobile.Launcher;
 using STS2Mobile.Platform;
 
 namespace STS2Mobile.FullGame;
@@ -59,48 +60,48 @@ public sealed partial class LauncherView
             enabled ? "Active on launch" : "Start unmodded",
             enabled,
             LauncherIconKind.Mods,
-            enabled ? LauncherTheme.SuccessTint : LauncherTheme.SurfaceElevated,
-            enabled ? LauncherTheme.Success : LauncherTheme.InkSecondary,
+            enabled ? LauncherTheme.Success : LauncherTheme.NeutralWell,
+            LauncherTheme.OnAccent,
             () => ModsToggleRequested?.Invoke(), out var masterBtn);
         masterRows.AddChild(masterToggle);
         _dynamicButtons.Add(masterBtn);
         _modsSection.AddChild(masterGroup);
 
-        // Semantic callout banners
+        // Borderless semantic callout banners (errors and actionable notices only)
         if (refusal != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Mods could not be prepared",
                 refusal + "\nTurn off or delete the affected mod, or disable mods above to play.",
-                LauncherIconKind.Error, LauncherTheme.DestructiveTint, LauncherTheme.Destructive, LauncherTheme.Destructive));
+                LauncherIconKind.Error, LauncherTheme.DestructiveFill, LauncherTheme.DestructiveText));
         }
         else if (pending)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Changes pending",
                 "Changes are saved. Press Apply changes below when ready: the app closes and your updates take effect on reopen.",
-                LauncherIconKind.Refresh, LauncherTheme.AccentTint, LauncherTheme.Accent, LauncherTheme.Info));
+                LauncherIconKind.Refresh, LauncherTheme.AccentFill, LauncherTheme.Accent));
         }
 
         if (lastStartStopped != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Last start stopped early", lastStartStopped,
-                LauncherIconKind.Error, LauncherTheme.DestructiveTint, LauncherTheme.Destructive, LauncherTheme.Destructive));
+                LauncherIconKind.Error, LauncherTheme.DestructiveFill, LauncherTheme.DestructiveText));
         }
 
         if (lastStartRefused != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Blocked network connections", lastStartRefused,
-                LauncherIconKind.Warning, LauncherTheme.AccentTint, LauncherTheme.Info, LauncherTheme.Info));
+                LauncherIconKind.Warning, LauncherTheme.AccentFill, LauncherTheme.Accent));
         }
 
         if (signInNote != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Steam sign-in unlocked", signInNote,
-                LauncherIconKind.Warning, LauncherTheme.DestructiveTint, LauncherTheme.Destructive, LauncherTheme.Destructive));
+                LauncherIconKind.Warning, LauncherTheme.DestructiveFill, LauncherTheme.DestructiveText));
         }
 
         // Keep Get mods above the installed list so Browse Steam Workshop and Check Workshop updates stay reachable without scrolling past every mod.
@@ -110,7 +111,7 @@ public sealed partial class LauncherView
             "Browse Steam Workshop",
             "Search, subscriptions, and direct installs",
             null, null,
-            LauncherIconKind.Workshop, LauncherTheme.AccentTint, LauncherTheme.Info,
+            LauncherIconKind.Workshop, LauncherTheme.Accent, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
             () => WorkshopRequested?.Invoke(), out var workshopBtn);
         sourceRows.AddChild(workshopRow);
@@ -124,7 +125,7 @@ public sealed partial class LauncherView
                 "Check Workshop updates",
                 "Check installed Workshop mods for updates",
                 null, null,
-                LauncherIconKind.Refresh, LauncherTheme.SurfaceElevated, LauncherTheme.Ink,
+                LauncherIconKind.Refresh, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
                 disclosure: true, destructive: false,
                 () => WorkshopUpdatesRequested?.Invoke(), out var updatesBtn);
             sourceRows.AddChild(updatesRow);
@@ -161,11 +162,11 @@ public sealed partial class LauncherView
         {
             var problemsGroup = LauncherControls.Section("Mod problems", out var problemRows);
             var logRow = LauncherControls.MakeGroupedRow(
-                "Share the game's log",
-                "Share the game's log",
-                "The log from the last time the app was open, which a mod's author asks for first. It shows your Steam account number.",
+                ToolsScreen.ShareGameLogLabel,
+                ToolsScreen.ShareGameLogLabel,
+                "The log from the last game launch (plus watch.log if present), which a mod's author asks for first. It shows your Steam account number.",
                 null, null,
-                LauncherIconKind.Tools, LauncherTheme.SurfaceElevated, LauncherTheme.Ink,
+                LauncherIconKind.Tools, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
                 disclosure: false, destructive: false,
                 () => GameLogShareRequested?.Invoke(), out var logBtn);
             problemRows.AddChild(logRow);
@@ -182,12 +183,16 @@ public sealed partial class LauncherView
             : pending ? "Mod changes pending reopen."
             : mods.Count == 0 ? "No mods imported."
             : enabled ? "Mods are on." : "Mods are off.";
-        GD.Print("Mods list: ", string.Join("; ", mods.Select(mod => mod.Id + " = " + mod.Status + string.Concat(mod.Issues.Select(issue => " [" + issue.Text + "]"))
-            + (mod.OffInGame ? " [" + OffInGameText + "]" : "") + (mod.LastStart is { } last ? " {" + last.Text + "}" : ""))));
-        if (lastStartStopped != null) GD.Print("Mods last start: ", lastStartStopped);
-        if (lastStartRefused != null) GD.Print("Mods last start: ", lastStartRefused);
-        if (signInNote != null) GD.Print("Mods sign-in: ", signInNote);
+        if (!_refreshingTheme)
+        {
+            GD.Print("Mods list: ", string.Join("; ", mods.Select(mod => mod.Id + " = " + mod.Status + string.Concat(mod.Issues.Select(issue => " [" + issue.Text + "]"))
+                + (mod.OffInGame ? " [" + OffInGameText + "]" : "") + (mod.LastStart is { } last ? " {" + last.Text + "}" : ""))));
+            if (lastStartStopped != null) GD.Print("Mods last start: ", lastStartStopped);
+            if (lastStartRefused != null) GD.Print("Mods last start: ", lastStartRefused);
+            if (signInNote != null) GD.Print("Mods sign-in: ", signInNote);
+        }
         Show(null, "", form: false, navTitle: "Mods", visible: visible.ToArray(), logOverride: status, preserveScroll: preserveScroll);
+        _lastDynamicRebuild = () => ShowMods(mods, enabled, pending, refusal, canGoBack, fromWorkshop, lastStartStopped, lastStartRefused, canShareLog, signInNote);
     }
 
     private const string OffInGameText = "Off in the game's Settings > Mods, so the game skips it. Turn it on there to load it.";
@@ -216,11 +221,11 @@ public sealed partial class LauncherView
         var name = LauncherTheme.Text(mod.Name, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
         nameRow.AddChild(name);
         nameRow.AddChild(LauncherControls.Pill(mod.HasCode ? "Code" : "Pack",
-            mod.HasCode ? LauncherTheme.AccentTint : LauncherTheme.SurfaceElevated,
-            mod.HasCode ? LauncherTheme.Info : LauncherTheme.InkSecondary));
+            mod.HasCode ? LauncherTheme.AccentFill : LauncherTheme.SurfaceElevated,
+            mod.HasCode ? LauncherTheme.Accent : LauncherTheme.InkSecondary));
         titleCol.AddChild(nameRow);
 
-        var st = LauncherTheme.Text(mod.Status, LauncherTheme.Body, LauncherTheme.CaptionSize, mod.Refused ? LauncherTheme.Destructive : LauncherTheme.InkSecondary);
+        var st = LauncherTheme.Text(mod.Status, LauncherTheme.Body, LauncherTheme.CaptionSize, mod.Refused ? LauncherTheme.DestructiveText : LauncherTheme.InkSecondary);
         st.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         titleCol.AddChild(st);
         topRow.AddChild(titleCol);
@@ -252,21 +257,21 @@ public sealed partial class LauncherView
 
         if (mod.OffInGame)
         {
-            var offLbl = LauncherTheme.Text(OffInGameText, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.Destructive);
+            var offLbl = LauncherTheme.Text(OffInGameText, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.DestructiveText);
             offLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(offLbl);
         }
 
         if (mod.LastStart is { } lastStart)
         {
-            var lastLbl = LauncherTheme.Text(lastStart.Text, LauncherTheme.Body, LauncherTheme.CaptionSize, lastStart.Problem ? LauncherTheme.Destructive : LauncherTheme.InkSecondary);
+            var lastLbl = LauncherTheme.Text(lastStart.Text, LauncherTheme.Body, LauncherTheme.CaptionSize, lastStart.Problem ? LauncherTheme.DestructiveText : LauncherTheme.InkSecondary);
             lastLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(lastLbl);
         }
 
         foreach (var issue in mod.Issues)
         {
-            var issueLbl = LauncherTheme.Text(issue.Text, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.Destructive);
+            var issueLbl = LauncherTheme.Text(issue.Text, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.DestructiveText);
             issueLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(issueLbl);
         }
@@ -278,9 +283,8 @@ public sealed partial class LauncherView
             var fixControl = LauncherControls.MakeActionPillButton(
                 "Turn on what " + id + " needs",
                 "Turn on what " + mod.Name + " needs",
-                LauncherTheme.AccentTint,
-                LauncherTheme.Info,
-                LauncherTheme.Info,
+                LauncherTheme.AccentFill,
+                LauncherTheme.Accent,
                 LauncherIconKind.Check,
                 expandFill: true,
                 warningHaptic: false,
@@ -295,9 +299,8 @@ public sealed partial class LauncherView
         var delControl = LauncherControls.MakeActionPillButton(
             "Delete " + id,
             "Delete " + mod.Name,
-            LauncherTheme.DestructiveTint,
-            LauncherTheme.Destructive,
-            LauncherTheme.Destructive,
+            LauncherTheme.DestructiveFill,
+            LauncherTheme.DestructiveText,
             LauncherIconKind.Trash,
             expandFill: false,
             warningHaptic: true,

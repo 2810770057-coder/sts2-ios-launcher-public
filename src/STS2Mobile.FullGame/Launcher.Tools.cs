@@ -11,17 +11,24 @@ using STS2Mobile.Platform;
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// The Tools screen's Unlock all, backed up and queued here and applied by the game when it starts next (STS2Mobile.GameHost's
-/// UnlockAllApplier), and the About screen.
+/// The Tools screen: Unlock all, Storage breakdown and shader cache reset, Save backups shortcut,
+/// and Share game log, plus the About screen.
 /// </summary>
 public partial class Launcher
 {
+    private bool _onTools;
+
     private void WireTools()
     {
-        _view.ToolsRequested += ShowTools;
+        _view.ToolsRequested += () => OpenToolsAsync().FireAndForget("Tools");
         _view.UnlockAllRequested += () => RunAsync(null, "", _ => Task.CompletedTask, QueueUnlockAllAsync).FireAndForget("Unlock all");
         _view.UnlockAllCancelRequested += CancelUnlockAll;
-        _view.AboutRequested += () => _view.ShowAbout(AppAbout.Version());
+        _view.ClearShaderCacheRequested += () => RunAsync(null, "", _ => Task.CompletedTask, ClearShaderCacheAsync).FireAndForget("Clear shader cache");
+        _view.AboutRequested += () =>
+        {
+            LeaveSubScreens();
+            _view.ShowAbout(AppAbout.Version());
+        };
         _view.StorePageRequested += () =>
         {
             if (!AppAbout.RequestStorePage()) GD.Print("The Steam Store page could not be offered.");
@@ -34,11 +41,70 @@ public partial class Launcher
         : Installed?.Skipped.Any(patch => patch.Name == UnlockAllPatch.Name) == true ? UnlockAllState.Unavailable
         : UnlockAllState.Offered;
 
-    private void ShowTools()
+    private async Task OpenToolsAsync(bool preserveNotice = false)
     {
-        _onCloudSaves = false;
-        _onBackups = false;
-        _view.ShowTools(UnlockAllNow, CountBackupsSync());
+        int generation = ++_screenGeneration;
+
+        string userRoot = ProjectSettings.GlobalizePath("user://");
+        string? cachesRoot = DeviceStorage.CachesDirectory();
+        string? bundleId = DeviceStorage.BundleId();
+        string? account = TryAccountId();
+
+        var (storage, backupCount, hasLog) = await Task.Run(() =>
+        {
+            var measured = AppStorage.Measure(userRoot, cachesRoot, bundleId);
+            int backups = 0;
+            if (account != null)
+            {
+                try { backups = new SaveBackupStore(userRoot).List(account).Count; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+            bool logReady = GameLog.HasLastLaunch(userRoot);
+            return (measured, backups, logReady);
+        });
+
+        if (generation != _screenGeneration || _gameStarted) return;
+        EnterSubScreen(onTools: true);
+        if (!preserveNotice) _view.SetNotice(null);
+        GD.Print($"Tools storage: game={AppStorage.FormatBytes(storage.GameBytes)}, mods={AppStorage.FormatBytes(storage.ModsBytes)}, "
+            + $"backups={AppStorage.FormatBytes(storage.SaveBackupsBytes)}, shaders={AppStorage.FormatBytes(storage.ShaderCacheBytes)}.");
+        _view.ShowTools(UnlockAllNow, backupCount, storage, canShareLog: ShareSheet.Available && hasLog);
+    }
+
+    /// <summary>Asks first, then clears the engine and Metal shader caches so the next launch re-warms effects without redownloading the game.</summary>
+    private async Task ClearShaderCacheAsync(CancellationToken attempt)
+    {
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Answered(bool first) => answer.TrySetResult(first);
+        _view.ChoiceMade += Answered;
+        try
+        {
+            _view.ShowChoice(ToolsScreen.ClearShaderCacheQuestionFor(LauncherTheme.DeviceNoun()),
+                ToolsScreen.ClearShaderCacheLabel, ToolsScreen.KeepLabel, canGoBack: true, heading: ToolsScreen.Heading);
+            if (!await answer.Task.WaitAsync(attempt))
+            {
+                await OpenToolsAsync();
+                return;
+            }
+        }
+        finally { _view.ChoiceMade -= Answered; }
+
+        _view.ShowWorking(ToolsScreen.ClearShaderCacheWorking);
+        string userRoot = ProjectSettings.GlobalizePath("user://");
+        string? cachesRoot = DeviceStorage.CachesDirectory();
+        string? bundleId = DeviceStorage.BundleId();
+        try
+        {
+            var result = await Task.Run(() => AppStorage.ClearShaderCache(userRoot, cachesRoot, bundleId), attempt);
+            GD.Print($"Shader cache cleared: freed {result.FreedBytes} bytes ({result.RemovedItems} items, marker cleared: {result.WarmupMarkerCleared}).");
+            _view.SetNotice(ToolsScreen.ShaderCacheCleared(AppStorage.FormatBytes(result.FreedBytes)));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            GD.PushError("Shader cache clear failed: " + error);
+            _view.SetNotice(ToolsScreen.ShaderCacheClearFailed(error));
+        }
+        await OpenToolsAsync(preserveNotice: true);
     }
 
     /// <summary>Asks first, then backs up the saves and queues Unlock all, ending on the Tools screen with how it went. Cancel changes nothing.</summary>
@@ -52,7 +118,7 @@ public partial class Launcher
             _view.ShowChoice(ToolsScreen.QuestionFor(LauncherTheme.DeviceNoun()), ToolsScreen.ConfirmLabel, ToolsScreen.KeepLabel, canGoBack: true, heading: ToolsScreen.Heading);
             if (!await answer.Task.WaitAsync(attempt))
             {
-                ShowTools();
+                await OpenToolsAsync();
                 return;
             }
         }
@@ -70,7 +136,7 @@ public partial class Launcher
             GD.PushError("Unlock all was not queued: " + error);
             _view.SetNotice(ToolsScreen.NotQueued(error));
         }
-        ShowTools();
+        await OpenToolsAsync(preserveNotice: true);
     }
 
     private void CancelUnlockAll()
@@ -86,6 +152,6 @@ public partial class Launcher
             GD.PushError("Unlock all could not be cancelled: " + error);
             _view.SetNotice(ToolsScreen.NotCancelled);
         }
-        ShowTools();
+        OpenToolsAsync(preserveNotice: true).FireAndForget("Tools");
     }
 }

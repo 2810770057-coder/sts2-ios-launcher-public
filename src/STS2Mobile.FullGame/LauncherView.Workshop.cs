@@ -12,6 +12,7 @@ public sealed partial class LauncherView
 {
     private const string WorkshopHeading = "Steam Workshop";
     private VBoxContainer _workshopSection = null!;
+    private PanelContainer _workshopSearchCard = null!;
     private LauncherControls.LauncherField _workshopField = null!;
     private LineEdit _workshopQuery = null!;
     private VBoxContainer _workshopResultsHost = null!;
@@ -32,8 +33,8 @@ public sealed partial class LauncherView
         _workshopSection.AddThemeConstantOverride("separation", 24);
 
         // Search card
-        var searchCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        searchCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 28, padY: 24));
+        _workshopSearchCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _workshopSearchCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 28, padY: 24));
         var searchBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         searchBox.AddThemeConstantOverride("separation", 18);
 
@@ -57,8 +58,8 @@ public sealed partial class LauncherView
         buttonRow.AddChild(_workshopSearch);
         buttonRow.AddChild(_workshopSubscribed);
         searchBox.AddChild(buttonRow);
-        searchCard.AddChild(searchBox);
-        _workshopSection.AddChild(searchCard);
+        _workshopSearchCard.AddChild(searchBox);
+        _workshopSection.AddChild(_workshopSearchCard);
 
         _workshopResultsHost = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _workshopResultsHost.AddThemeConstantOverride("separation", 24);
@@ -94,7 +95,7 @@ public sealed partial class LauncherView
                     item.Title,
                     item.Line,
                     installed ? "Installed" : null,
-                    installed ? LauncherTheme.Success : null,
+                    installed ? LauncherTheme.SuccessText : null,
                     icon: null, iconWell: null, iconGlyph: null,
                     disclosure: true,
                     destructive: item.Problem,
@@ -105,8 +106,10 @@ public sealed partial class LauncherView
             _workshopResultsHost.AddChild(group);
         }
 
-        GD.Print("Workshop list: ", string.Join("; ", rows.Select(row => row.Id + " = " + row.Title + (row.Problem ? " [" + row.Line + "]" : ""))));
+        if (!_refreshingTheme)
+            GD.Print("Workshop list: ", string.Join("; ", rows.Select(row => row.Id + " = " + row.Title + (row.Problem ? " [" + row.Line + "]" : ""))));
         Show(null, status, form: false, navTitle: WorkshopHeading, visible: [_workshopSection, _back]);
+        _lastDynamicRebuild = () => ShowWorkshop(status, rows);
     }
 
     public void ShowWorkshopItem(string title, string details, string? download)

@@ -3,8 +3,8 @@
 Everything here works on text and bytes, so tests can use small fixtures. BUILDING.md lists each workaround.
 
 The binary patches are guarded by the pinned libmonosgen-2.0.a, the source of the code they change, and by the exact
-address and encoding of each site. The hash of the linked library itself cannot be the guard: the library embeds
-absolute build paths (the assemblies' PDB paths), so it differs from one checkout to another.
+address and encoding of each site. The hash of the linked library itself cannot be the guard: Mono's AOT compiler embeds
+per-build module identifiers, so it differs from one build to another.
 """
 
 from __future__ import annotations

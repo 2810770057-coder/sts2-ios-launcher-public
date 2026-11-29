@@ -170,6 +170,10 @@ public sealed class SaveImportStoreTests : IDisposable
         Assert.False(_imports.WasOffered(Account, fingerprint));
         _imports.RememberOffer(Account, fingerprint);
         Assert.True(_imports.WasOffered(Account, fingerprint));
+        string updated = SaveImportStore.Fingerprint([("a", "dd")]);
+        _imports.RememberOffer(Account, updated);
+        Assert.True(_imports.WasOffered(Account, updated));
+        Assert.False(File.Exists(Path.Combine(_sandbox, $"save-import/cloud-offered-{Account}.txt.partial")));
         Assert.False(_imports.WasOffered(Account, SaveImportStore.Fingerprint([("a", "cc")])));
         Assert.False(_imports.WasOffered(OtherAccount, fingerprint));
     }
@@ -269,6 +273,7 @@ public sealed class SaveImportStoreTests : IDisposable
             new DateTime(2026, 11, 2, 9, 0, 0, DateTimeKind.Utc));
 
         Assert.EndsWith(Path.Combine("save-backups", "20261102T090000Z-steam-cloud"), backup);
+        Assert.False(File.Exists(Path.Combine(backup, "manifest.json.partial")));
         Assert.Equal("cloud progress", File.ReadAllText(Path.Combine(backup, "files/profile1/saves/progress.save")));
         string manifest = File.ReadAllText(Path.Combine(backup, "manifest.json"));
         Assert.Contains(Sha1("cloud progress"), manifest);

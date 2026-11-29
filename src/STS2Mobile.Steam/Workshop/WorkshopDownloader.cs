@@ -30,7 +30,8 @@ public static class WorkshopDownloader
         var entries = manifest.Files ?? [];
         if (entries.Count > MaxFiles) throw new InvalidDataException("The Workshop item has too many files for one mod.");
         var files = new List<DepotFile>();
-        long bytes = 0;
+        ulong bytes = 0;
+        const ulong maxBytes = (ulong)MaxBytes;
         foreach (var entry in entries)
         {
             string path = entry.FileName.Replace('\\', '/');
@@ -39,8 +40,8 @@ public static class WorkshopDownloader
             if (path.StartsWith('/') || path.Contains(':') || path.Contains('\0') || path.Split('/').Any(part => part is ".." or "." or ""))
                 throw new InvalidDataException($"The Workshop item contains a path outside its own folder ({path}).");
             if (entry.Flags.HasFlag(EDepotFileFlag.Directory)) continue;
-            bytes += (long)entry.TotalSize;
-            if (bytes > MaxBytes) throw new InvalidDataException("The Workshop item is larger than 1 GB.");
+            if (entry.TotalSize > maxBytes - bytes) throw new InvalidDataException("The Workshop item is larger than 1 GB.");
+            bytes += entry.TotalSize;
             files.Add(new DepotFile(entry, Path.Combine(folder, path), null));
         }
         return files;

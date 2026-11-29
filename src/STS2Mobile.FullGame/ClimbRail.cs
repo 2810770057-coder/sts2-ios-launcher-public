@@ -5,9 +5,9 @@ using STS2Mobile.Launcher;
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// The setup steps as a vertical climb inside an inset neutral card, rising from Sign in at the bottom
-/// to Play at the top. Done steps show a green circle with a crisp checkmark, the current step is ringed
-/// in iOS blue, and waiting steps are muted outlines on a dashed rail.
+/// The setup steps as a vertical climb inside a borderless inset card, rising from Sign in at the bottom
+/// to Play at the top. Done steps show a green circle with a crisp white checkmark, the current step is
+/// ringed in iOS blue, and waiting steps are muted outlines on a dashed rail.
 /// </summary>
 public sealed class ClimbRail
 {
@@ -23,9 +23,15 @@ public sealed class ClimbRail
     public ClimbRail()
     {
         Control = new PanelContainer { MouseFilter = Godot.Control.MouseFilterEnum.Ignore };
-        Control.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 36, padY: 26));
+        ApplyTheme();
         Control.AddChild(_canvas);
         _canvas.Draw += Draw;
+    }
+
+    public void ApplyTheme()
+    {
+        Control.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 36, padY: 26));
+        _canvas.QueueRedraw();
     }
 
     public void Show(IReadOnlyList<SetupStepView> steps)
@@ -55,7 +61,7 @@ public sealed class ClimbRail
             {
                 case SetupStepState.Done:
                     _canvas.DrawCircle(centre, NodeRadius, LauncherTheme.Success);
-                    _canvas.DrawPolyline([centre + new Vector2(-7, 0), centre + new Vector2(-2, 6), centre + new Vector2(8, -6)], LauncherTheme.Canvas, 3.5f, antialiased: true);
+                    _canvas.DrawPolyline([centre + new Vector2(-7, 0), centre + new Vector2(-2, 6), centre + new Vector2(8, -6)], LauncherTheme.OnAccent, 3.5f, antialiased: true);
                     text = LauncherTheme.InkSecondary;
                     break;
                 case SetupStepState.Current:

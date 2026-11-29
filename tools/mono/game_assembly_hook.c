@@ -16,14 +16,17 @@ static MonoAssembly *
 sts2_load_game_assembly (MonoAssemblyName *name, char **assemblies_path, void *user_data)
 {
     const char *home = getenv ("HOME");
-    const char *assembly = mono_assembly_name_get_name (name);
+    const char *assembly = name ? mono_assembly_name_get_name (name) : NULL;
+    if (!assembly || !assembly[0] || strchr (assembly, '/') || strchr (assembly, '\\') || strstr (assembly, ".."))
+        return NULL;
     const char *mods = getenv ("STS2_MODS");
     // Never fall back to a woven assembly when mods are off. The selected file is still mapped by Mono.
     if (strcmp (assembly, "sts2") == 0 && (!mods || strcmp (mods, "1") != 0))
         assembly = "sts2.unmodded";
     char path[PATH_MAX];
     struct stat file;
-    if (!home || snprintf (path, sizeof path, "%s/Documents/game/%s.dll", home, assembly) >= (int)sizeof path)
+    int written = home ? snprintf (path, sizeof path, "%s/Documents/game/%s.dll", home, assembly) : -1;
+    if (written < 0 || written >= (int)sizeof path)
         return NULL;
     if (stat (path, &file) != 0 || !S_ISREG (file.st_mode))
         return NULL;

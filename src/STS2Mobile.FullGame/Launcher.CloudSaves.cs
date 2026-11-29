@@ -32,11 +32,7 @@ public partial class Launcher
 
     private async Task OpenCloudSavesAsync(bool preserveNotice = false)
     {
-        _onCloudSaves = true;
-        _onBackups = false;
-        _selectedBackup = null;
-        if (!preserveNotice) _view.SetNotice(null);
-
+        int generation = ++_screenGeneration;
         string userRoot = ProjectSettings.GlobalizePath("user://");
         bool modsEnabled = ModLaunchSettings.Read(LauncherFolder);
         LocalSaveSummary summary;
@@ -62,6 +58,9 @@ public partial class Launcher
             backupCount = 0;
         }
 
+        if (generation != _screenGeneration || _gameStarted) return;
+        EnterSubScreen(onCloudSaves: true);
+        if (!preserveNotice) _view.SetNotice(null);
         if (!modsEnabled && summary.Modded.Files == 0) _cloudSaveSet = SaveSetKind.Standard;
         _view.ShowCloudSaves(summary, modsEnabled, _cloudSaveSet, backupCount);
     }

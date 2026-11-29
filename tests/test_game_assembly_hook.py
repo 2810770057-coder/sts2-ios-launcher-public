@@ -50,8 +50,9 @@ class GameAssemblyHookTests(unittest.TestCase):
                 sts2_install_game_assembly_hook();
                 const char *modifiable = getenv("DOTNET_MODIFIABLE_ASSEMBLIES");
                 fprintf(stderr, "mods=%s modifiable=%s", getenv("STS2_MODS"), modifiable ? modifiable : "unset");
-                MonoAssemblyName name = { argv[3] };
-                return installed(&name, NULL, NULL) ? 0 : 2;
+                MonoAssemblyName name = { strcmp(argv[3], "<null>") == 0 ? NULL : argv[3] };
+                MonoAssemblyName *arg = strcmp(argv[3], "<null-struct>") == 0 ? NULL : &name;
+                return installed(arg, NULL, NULL) ? 0 : 2;
             }
         ''')
         cls.executable = cls.folder / "hook"
@@ -118,3 +119,14 @@ class GameAssemblyHookTests(unittest.TestCase):
         result = self.load("0", "Dependency")
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.strip(), str(self.game / "Dependency.dll"))
+
+    def test_null_empty_and_traversal_names_are_refused(self):
+        (self.home / "Documents/evil.dll").write_bytes(b"evil")
+        sub = self.game / "sub"
+        sub.mkdir()
+        (sub / "evil.dll").write_bytes(b"evil")
+        for bad in ("<null-struct>", "<null>", "", "../evil", "..", "a..b", "sub/evil", r"sub\evil"):
+            with self.subTest(name=bad):
+                result = self.load("0", bad)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")

@@ -311,7 +311,10 @@ public sealed class SaveImportStore
                 writer.WriteEndArray();
                 writer.WriteEndObject();
             }
-            File.WriteAllBytes(Path.Combine(directory, ManifestName), manifest.ToArray());
+            string manifestPath = Path.Combine(directory, ManifestName);
+            string partialManifest = manifestPath + ".partial";
+            File.WriteAllBytes(partialManifest, manifest.ToArray());
+            File.Move(partialManifest, manifestPath, overwrite: true);
         }
         catch
         {
@@ -350,7 +353,17 @@ public sealed class SaveImportStore
     public void RememberOffer(string account, string fingerprint)
     {
         Directory.CreateDirectory(ImportRoot);
-        File.WriteAllText(OfferPath(account), fingerprint + "\n");
+        string path = OfferPath(account);
+        string partial = path + ".partial";
+        try
+        {
+            File.WriteAllText(partial, fingerprint + "\n");
+            File.Move(partial, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(partial)) File.Delete(partial);
+        }
     }
 
     private string OfferPath(string account)

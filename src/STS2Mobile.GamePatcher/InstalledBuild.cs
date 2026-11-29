@@ -24,7 +24,7 @@ public sealed record PatchOutcome(string Name, bool Required, bool Applied, stri
 public sealed record InstalledBuild(string Branch, ulong Manifest, uint Build, string Version, bool Tested, IReadOnlyList<PatchOutcome>? Patches = null)
 {
     public const string FileName = "installed.json";
-    /// <summary>Steam's branches, as the app names them to the player: Stable and Beta (as the Android launcher does).</summary>
+    /// <summary>Steam's branches, as the app names them to the player: Stable and Beta.</summary>
     public const string NormalBranch = "public";
     public const string BetaBranch = "public-beta";
 

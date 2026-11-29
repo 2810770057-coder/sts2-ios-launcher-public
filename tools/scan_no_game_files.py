@@ -54,7 +54,8 @@ MAIN_PACK_ALLOWED = (
     "fonts/AtkinsonHyperlegibleMono.ttf.import",
     ".godot/imported/AtkinsonHyperlegibleNext.ttf-*.fontdata",
     ".godot/imported/AtkinsonHyperlegibleMono.ttf-*.fontdata",
-    "fonts/*-OFL.txt",
+    "fonts/AtkinsonHyperlegibleNext-OFL.txt",
+    "fonts/AtkinsonHyperlegibleMono-OFL.txt",
     # Empty entries Godot's export writes for each script of the launcher's assembly.
     "*.cs",
 )
@@ -63,6 +64,7 @@ PLACEHOLDER_LIMIT = 1
 # Names from the game's code that its stub does not declare, so they appear only if game code is embedded. In the stub or
 # the host code, they would fail this scan.
 GAME_CODE_MARKERS = (b"AtlasManager", b"NCursorManager", b"ReleaseInfoManager", b"NCombatRoom", b"CardPlayInput")
+GAME_FILE_NAMES_LOWER = {name.lower() for name in GAME_FILE_NAMES}
 SAMPLE_SIZE = 4096
 SAMPLES = 16
 
@@ -75,9 +77,12 @@ def scan_names(names: list[str]) -> list[str]:
     problems = []
     for name in names:
         base = name.rsplit("/", 1)[-1]
-        if base in GAME_FILE_NAMES or any(fnmatch.fnmatchcase(base, pattern) for pattern in GAME_FILE_PATTERNS):
+        base_lower = base.lower()
+        if base_lower in GAME_FILE_NAMES_LOWER or any(
+            fnmatch.fnmatchcase(base_lower, pattern) for pattern in GAME_FILE_PATTERNS
+        ):
             problems.append(f"the IPA has {name}")
-        elif base.endswith(".pck") and base != MAIN_PACK:
+        elif base_lower.endswith(".pck") and base != MAIN_PACK:
             problems.append(f"the IPA has another pack: {name}")
     return problems
 

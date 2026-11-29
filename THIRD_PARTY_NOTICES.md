@@ -53,4 +53,15 @@ In `Frameworks/libspine_godot.ios.template_release.framework`:
 
 - Spine runtime for Godot (spine-godot 4.2, built for Godot 4.5.1): the Spine Runtimes License from Esoteric Software. The archive does not include the license text; `vendor/spine/4.2-godot4.5.1/manifest.json` records its address.
 
-Preparation metadata embedded in STS2Mobile.GamePatcher: Lib.Harmony.Ref 2.4.2 (MIT, Andreas Pardeike), and Microsoft.NETCore.App.Ref 9.0.20 (MIT, Microsoft and contributors). These reference assemblies let Cecil read mod attributes on the phone; they are data and are never loaded as executable assemblies. Harmony's reference package license is embedded as `metadata/Harmony.LICENSE`; package notices are under `.tools/nuget/packages/lib.harmony.ref/2.4.2/LICENSE` and `.tools/nuget/packages/microsoft.netcore.app.ref/9.0.20/`.
+Preparation metadata embedded in STS2Mobile.GamePatcher: Lib.Harmony.Ref 2.4.2 (MIT, Andreas Pardeike), and Microsoft.NETCore.App.Ref 9.0.20 (MIT, Microsoft and contributors). These reference assemblies let Cecil read mod attributes on the phone; they are data and are never loaded as executable assemblies. Harmony's reference package license is embedded as `metadata/Harmony.LICENSE`, and the .NET reference package license and notices are embedded as `metadata/Framework.LICENSE` and `metadata/Framework.NOTICES`; package notices are under `.tools/nuget/packages/lib.harmony.ref/2.4.2/LICENSE` and `.tools/nuget/packages/microsoft.netcore.app.ref/9.0.20/`.
+
+## Downloaded build dependencies
+
+Setup downloads version-pinned tools and native components into ignored local directories (`.tools/`, `tools/`, `vendor/`, `analysis/`). Their licenses remain applicable and must accompany any redistribution that requires them. The components above come from these downloads. The rest are used only to build and test, and do not reach the app:
+
+- Godot 4.5.1 editor (.NET build): MIT and the engine's bundled third-party notices. It exports the host project.
+- .NET SDK 10.0.401, the .NET 9.0.10 runtime, and the Mono AOT compiler and build packs: MIT, with their third-party notices. Notices: `tools/ios-dotnet/LICENSE.txt` and `tools/ios-dotnet/ThirdPartyNotices.txt`, and `LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT` in each pack under `tools/ios-dotnet/packs/`.
+- Test dependencies (xUnit, the .NET test SDK and their packages): license information carried by the pinned NuGet packages.
+- Python 3.13.9, uv 0.9.7, and Python packages: the licenses included with their distributions.
+
+The repository does not grant a license to the game or relicense third-party components. Generated application bundles and downloaded dependency directories are excluded from the source repository.

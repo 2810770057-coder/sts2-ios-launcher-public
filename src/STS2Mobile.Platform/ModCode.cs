@@ -27,11 +27,28 @@ internal readonly record struct ModCode(bool Assembly, bool Scripts, ModCodeReac
 
     public static ModCodeReach Scan(IEnumerable<Func<Stream>> assemblies)
     {
+        long budget = ModImport.MaxUncompressedBytes;
         var reach = ModCodeReach.None;
         foreach (var open in assemblies)
         {
             using var input = open();
-            reach |= ModCodeScan.Scan(input);
+            reach |= ModCodeScan.Scan(input, ref budget);
+        }
+        return reach;
+    }
+
+    public static ModCodeReach Scan(IEnumerable<PackageSource> assemblies, IDictionary<string, ModCodeReach> scanned, ref long remainingBudget)
+    {
+        var reach = ModCodeReach.None;
+        foreach (var assembly in assemblies)
+        {
+            if (!scanned.TryGetValue(assembly.Path, out var entryReach))
+            {
+                using var input = assembly.Open();
+                entryReach = ModCodeScan.Scan(input, ref remainingBudget);
+                scanned[assembly.Path] = entryReach;
+            }
+            reach |= entryReach;
         }
         return reach;
     }

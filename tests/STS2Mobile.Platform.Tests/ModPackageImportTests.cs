@@ -37,14 +37,18 @@ public sealed class ModPackageImportTests : IDisposable
     private ModImportResult ImportFolder(string folder) => ModPackageImport.InstallFromDirectory(folder, Inputs, false, codeConfirmed: true);
     private string Stored(string path) => File.ReadAllText(Path.Combine(Inputs, "Mod", path));
 
-    // The stored (uncompressed) entry keeps its real bytes but both its headers claim a smaller size.
-    private string ForgedZip(uint claimed, (string Name, byte[] Bytes) manifest, (string Name, byte[] Bytes) stored)
+    // The stored (uncompressed) entries keep their real bytes while both headers claim a smaller size.
+    private string ForgedZip(uint claimed, (string Name, byte[] Bytes) manifest, params (string Name, byte[] Bytes)[] storedEntries)
     {
         string file = Path.Combine(_root, Guid.NewGuid() + ".zip");
         using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
         {
             using (var output = zip.CreateEntry(manifest.Name).Open()) output.Write(manifest.Bytes);
-            using (var output = zip.CreateEntry(stored.Name, CompressionLevel.NoCompression).Open()) output.Write(stored.Bytes);
+            foreach (var stored in storedEntries)
+            {
+                using var output = zip.CreateEntry(stored.Name, CompressionLevel.NoCompression).Open();
+                output.Write(stored.Bytes);
+            }
         }
         byte[] bytes = File.ReadAllBytes(file);
         for (int i = 0; i + 30 <= bytes.Length; i++)
@@ -630,5 +634,62 @@ public sealed class ModPackageImportTests : IDisposable
         Assert.Equal(ModImportStatus.NeedsCodeConfirmation, gained.Status);
         Assert.Equal(["Art"], gained.Ids);
         Assert.StartsWith("The update of Art from the Steam Workshop item \"Packs\" now holds scripts in its pack, which the copy on this iPhone did not.", gained.Message);
+    }
+
+    [Fact]
+    public void ForgedHeaderBombIsRefusedDuringCodeScanBeforeConfirmation()
+    {
+        string bomb = ForgedZip(10, ("Mod.json", Manifest("Mod")), ("Mod.dll", new byte[10_000]));
+        var refused = ModPackageImport.Install(bomb, Inputs, false, codeConfirmed: false, [], _permissions, maxBytes: 4_096);
+        Assert.Equal(ModImportStatus.Refused, refused.Status);
+        Assert.Contains("larger than", refused.Message);
+        Assert.Empty(Directory.GetDirectories(Inputs));
+    }
+
+    [Fact]
+    public void MultiDllForgedHeaderBombIsRefusedByCumulativeScanBudget()
+    {
+        string bomb = ForgedZip(
+            10,
+            ("Mod.json", Manifest("Mod")),
+            ("Mod.dll", new byte[4_000]),
+            ("a.dll", new byte[4_000]),
+            ("b.dll", new byte[4_000]),
+            ("c.dll", new byte[4_000]));
+        var refused = ModPackageImport.Install(bomb, Inputs, false, codeConfirmed: false, [], _permissions, maxBytes: 10_000);
+        Assert.Equal(ModImportStatus.Refused, refused.Status);
+        Assert.Contains("larger than", refused.Message);
+        Assert.Empty(Directory.GetDirectories(Inputs));
+    }
+
+    [Fact]
+    public void SharedDllAcrossMultipleManifestsIsScannedOnceAgainstBudget()
+    {
+        byte[] network = ModCodeScanTests.Assembly([typeof(System.Net.Http.HttpClient)]);
+        byte[] paddedNetwork = [.. network, .. new byte[Math.Max(0, 3_500 - network.Length)]];
+        string archive = Zip(
+            ("Pack/A.json", Manifest("A")), ("Pack/A.dll", [1]),
+            ("Pack/B.json", Manifest("B")), ("Pack/B.dll", [2]),
+            ("Pack/C.json", Manifest("C")), ("Pack/C.dll", [3]),
+            ("Pack/Shared.dll", paddedNetwork));
+        var asked = ModPackageImport.Install(archive, Inputs, false, codeConfirmed: false, [], _permissions, maxBytes: 5_000);
+        Assert.Equal(ModImportStatus.NeedsCodeConfirmation, asked.Status);
+        Assert.Equal(["A", "B", "C"], asked.Ids);
+        Assert.Contains("A's code uses the network", asked.Message);
+        Assert.Contains("B's code uses the network", asked.Message);
+        Assert.Contains("C's code uses the network", asked.Message);
+    }
+
+    [Fact]
+    public void PublishModsWritesImportedResourcesRecordAtomically()
+    {
+        byte[] pack = TestPack.Build(("images/test.png", new byte[] { 1, 2 }));
+        Import(Zip(("Art.json", Manifest("Art", dll: false, pack: true)), ("Art.pck", pack)));
+        string mods = Path.Combine(_root, "mods");
+        ModPackageImport.PublishMods(Inputs, mods);
+        ModPackageImport.PublishMods(Inputs, mods);
+        Assert.True(File.Exists(Path.Combine(mods, ".imported-resources")));
+        Assert.False(File.Exists(Path.Combine(mods, ".imported-resources.partial")));
+        Assert.Equal(["Art"], File.ReadAllLines(Path.Combine(mods, ".imported-resources")));
     }
 }

@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using STS2Mobile.Launcher;
+using STS2Mobile.Platform;
 
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// Tools screen (Unlock all + Save backups shortcut) and About screen (app identity, privacy summary,
-/// confirmation-gated Steam Store link, and third-party license table).
+/// Tools screen (Unlock all, storage breakdown and shader cache reset, Save backups shortcut, and
+/// Share game log) and About screen (app identity, privacy summary, confirmation-gated Steam Store link,
+/// and third-party license table).
 /// </summary>
 public sealed partial class LauncherView
 {
@@ -19,6 +21,7 @@ public sealed partial class LauncherView
     public event Action? ToolsRequested;
     public event Action? UnlockAllRequested;
     public event Action? UnlockAllCancelRequested;
+    public event Action? ClearShaderCacheRequested;
     public event Action? AboutRequested;
     public event Action? StorePageRequested;
 
@@ -43,7 +46,7 @@ public sealed partial class LauncherView
         return [_toolsSection, _aboutSection, _unlockAll, _cancelUnlockAll];
     }
 
-    public void ShowTools(UnlockAllState state, int backupCount = 0)
+    public void ShowTools(UnlockAllState state, int backupCount = 0, StorageBreakdown? storage = null, bool canShareLog = false)
     {
         _dynamicButtons.Clear();
         ClearChildren(_toolsSection);
@@ -61,9 +64,9 @@ public sealed partial class LauncherView
         header.AddChild(title);
         var (pillText, pillFill, pillFg) = state switch
         {
-            UnlockAllState.Queued => ("Queued", LauncherTheme.AccentTint, LauncherTheme.Info),
+            UnlockAllState.Queued => ("Queued", LauncherTheme.AccentFill, LauncherTheme.Accent),
             UnlockAllState.Unavailable => ("Unavailable", LauncherTheme.SurfaceElevated, LauncherTheme.InkTertiary),
-            _ => ("Ready", LauncherTheme.SuccessTint, LauncherTheme.Success),
+            _ => ("Ready", LauncherTheme.SuccessFill, LauncherTheme.SuccessText),
         };
         header.AddChild(LauncherControls.Pill(pillText, pillFill, pillFg));
         box.AddChild(header);
@@ -77,26 +80,98 @@ public sealed partial class LauncherView
         card.AddChild(box);
         _toolsSection.AddChild(card);
 
+        // Storage breakdown and shader cache reset
+        var used = storage ?? new StorageBreakdown(0, 0, 0, 0);
+        var storageGroup = LauncherControls.Section("Storage", out var storageRows,
+            "Clearing the shader cache forces shaders to re-warm on the next launch without redownloading the game.");
+        (string Label, long Bytes)[] breakdown =
+        [
+            ("Game files", used.GameBytes),
+            ("Mods", used.ModsBytes),
+            ("Save backups", used.SaveBackupsBytes),
+            ("Shader cache", used.ShaderCacheBytes),
+        ];
+        for (int i = 0; i < breakdown.Length; i++)
+        {
+            if (i > 0) storageRows.AddChild(LauncherControls.InsetDivider(32));
+            storageRows.AddChild(StorageMetricRow(breakdown[i].Label, AppStorage.FormatBytes(breakdown[i].Bytes)));
+        }
+        storageRows.AddChild(LauncherControls.InsetDivider(32));
+        var clearCacheRow = LauncherControls.MakeGroupedRow(
+            ToolsScreen.ClearShaderCacheLabel,
+            ToolsScreen.ClearShaderCacheLabel,
+            "Re-warms effects on next launch without redownloading the game",
+            used.ShaderCacheBytes > 0 ? AppStorage.FormatBytes(used.ShaderCacheBytes) : "Empty",
+            used.ShaderCacheBytes > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
+            LauncherIconKind.Refresh, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
+            disclosure: false, destructive: false,
+            () => ClearShaderCacheRequested?.Invoke(), out var clearCacheBtn);
+        storageRows.AddChild(clearCacheRow);
+        _dynamicButtons.Add(clearCacheBtn);
+        _toolsSection.AddChild(storageGroup);
+
         // Save backups shortcut group
         var recovery = LauncherControls.Section("Recovery", out var recRows);
         var backupsRow = LauncherControls.MakeGroupedRow(
             BackupsButtonLabel,
             "Save backups",
-            "Restore a backup from before Unlock all, Cloud sync, or a version switch",
+            "Back up, export, import, and restore local saves",
             backupCount == 0 ? "None" : $"{backupCount} saved",
             backupCount > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
-            LauncherIconKind.Backup, LauncherTheme.SurfaceElevated, LauncherTheme.Ink,
+            LauncherIconKind.Backup, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
             () => BackupsRequested?.Invoke(BackupsOrigin.Tools), out var backupsBtn);
         recRows.AddChild(backupsRow);
         _dynamicButtons.Add(backupsBtn);
         _toolsSection.AddChild(recovery);
 
+        // Diagnostics group (Share game log)
+        var diagnostics = LauncherControls.Section("Diagnostics", out var diagRows);
+        if (canShareLog)
+        {
+            var logRow = LauncherControls.MakeGroupedRow(
+                ToolsScreen.ShareGameLogLabel,
+                ToolsScreen.ShareGameLogLabel,
+                "Last game launch's log (with watch.log if present). Includes your Steam account number.",
+                null, null,
+                LauncherIconKind.Tools, LauncherTheme.Accent, LauncherTheme.OnAccent,
+                disclosure: false, destructive: false,
+                () => GameLogShareRequested?.Invoke(), out var logBtn);
+            diagRows.AddChild(logRow);
+            _dynamicButtons.Add(logBtn);
+        }
+        else
+        {
+            diagRows.AddChild(StorageMetricRow(ToolsScreen.ShareGameLogLabel, "No log yet"));
+        }
+        _toolsSection.AddChild(diagnostics);
+
         var visible = new List<Control> { _toolsSection };
         if (state == UnlockAllState.Offered) visible.Add(_unlockAll);
         if (state == UnlockAllState.Queued) visible.Add(_cancelUnlockAll);
         visible.Add(_back);
         Show(null, "", form: false, navTitle: ToolsScreen.Heading, visible: visible.ToArray(), logOverride: statusText);
+        _lastDynamicRebuild = () => ShowTools(state, backupCount, storage, canShareLog);
+    }
+
+    private static Control StorageMetricRow(string label, string value)
+    {
+        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pad.AddThemeConstantOverride("margin_left", 32);
+        pad.AddThemeConstantOverride("margin_right", 32);
+        pad.AddThemeConstantOverride("margin_top", 20);
+        pad.AddThemeConstantOverride("margin_bottom", 20);
+        var line = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        line.AddThemeConstantOverride("separation", 20);
+        var nameLbl = LauncherTheme.Text(label, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
+        nameLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        line.AddChild(nameLbl);
+        var valLbl = LauncherTheme.Text(value, LauncherTheme.Figures, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+        valLbl.HorizontalAlignment = HorizontalAlignment.Right;
+        valLbl.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        line.AddChild(valLbl);
+        pad.AddChild(line);
+        return pad;
     }
 
     public void ShowAbout((string Version, string Build)? version)
@@ -149,7 +224,7 @@ public sealed partial class LauncherView
             AboutScreen.StoreLabel,
             "Opens store.steampowered.com in Safari after confirmation",
             null, null,
-            LauncherIconKind.ExternalLink, LauncherTheme.AccentTint, LauncherTheme.Info,
+            LauncherIconKind.ExternalLink, LauncherTheme.Accent, LauncherTheme.OnAccent,
             disclosure: true, destructive: false,
             () => StorePageRequested?.Invoke(), out var storeBtn);
         linkRows.AddChild(storeRow);
@@ -183,5 +258,6 @@ public sealed partial class LauncherView
         _aboutSection.AddChild(licenses);
 
         Show(null, "", form: false, navTitle: AboutScreen.Heading, visible: [_aboutSection, _back], logOverride: AboutScreen.Status(version, LauncherTheme.DeviceNoun()));
+        _lastDynamicRebuild = () => ShowAbout(version);
     }
 }

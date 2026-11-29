@@ -47,8 +47,12 @@ public static class ModImport
         foreach (var entry in entries) CheckRefusedPath(entry.Path);
         var scripts = new List<string>();
         var buffer = new byte[1 << 16];
+        long scannedBytes = 0;
         foreach (var (_, path, offset, size, _) in entries)
         {
+            if (size > MaxUncompressedBytes - scannedBytes)
+                throw new InvalidDataException("The .pck is larger than 1 GB.");
+            scannedBytes += size;
             string lower = path.ToLowerInvariant();
             bool text = TextResourceExtensions.Any(extension => lower.EndsWith(extension, StringComparison.Ordinal));
             if (HasExtension(lower, ScriptExtensions) || ReachesCode(pack, path, offset, size, text, buffer)) scripts.Add(path);
@@ -129,6 +133,7 @@ public static class ModImport
         if ((flags & ~(PackEncrypted | PackRelativeBase)) != 0) throw new InvalidDataException("The .pck has unsupported flags.");
         ulong fileBase = reader.ReadUInt64(), directory = reader.ReadUInt64();
         ulong packLength = (ulong)pack.Length;
+        if (packLength > (ulong)MaxUncompressedBytes) throw new InvalidDataException("The .pck is larger than 1 GB.");
         if (directory < 104 || directory > packLength - 4
             || ((flags & PackRelativeBase) != 0 && (fileBase < 104 || fileBase > packLength)))
             throw new InvalidDataException("The .pck is damaged.");
@@ -161,9 +166,22 @@ public static class ModImport
             entries.Add(new PackEntry(stored, path, (long)absolute, (long)size, md5));
         }
         long directoryEnd = pack.Position;
-        foreach (var entry in entries)
+        long totalBytes = 0;
+        long previousEnd = 0;
+        foreach (var entry in entries.OrderBy(e => e.Offset))
+        {
             if (entry.Size > 0 && entry.Offset < directoryEnd && entry.Offset + entry.Size > (long)directory)
                 throw new InvalidDataException("The .pck has resource data inside its directory.");
+            if (entry.Size > MaxUncompressedBytes - totalBytes)
+                throw new InvalidDataException("The .pck is larger than 1 GB.");
+            totalBytes += entry.Size;
+            if (entry.Size > 0)
+            {
+                if (entry.Offset < previousEnd)
+                    throw new InvalidDataException("The .pck has overlapping entry data.");
+                previousEnd = entry.Offset + entry.Size;
+            }
+        }
         return new PackDirectory(major, minor, patch, entries);
     }
 

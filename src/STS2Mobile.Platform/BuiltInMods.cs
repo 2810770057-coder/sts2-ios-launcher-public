@@ -102,12 +102,27 @@ public static class BuiltInMods
                     if (hash != mod.PckSha256) throw new InvalidDataException($"Mod {mod.Id}: prepared pack hash differs.");
                     ModImport.CheckWovenPack(input);
                 }
-                File.Copy(pack, Path.Combine(folder, mod.Id + ".pck"), overwrite: true);
+                WriteAtomic(Path.Combine(folder, mod.Id + ".pck"), partial => File.Copy(pack, partial, overwrite: true));
             }
             string path = Path.Combine(folder, mod.Id + ".json");
-            if (!File.Exists(path) || File.ReadAllText(path) != mod.Manifest) File.WriteAllText(path, mod.Manifest);
+            if (!File.Exists(path) || File.ReadAllText(path) != mod.Manifest)
+                WriteAtomic(path, partial => File.WriteAllText(partial, mod.Manifest));
         }
-        File.WriteAllLines(listPath, Catalog.Keys.Order(StringComparer.Ordinal));
+        WriteAtomic(listPath, partial => File.WriteAllLines(partial, Catalog.Keys.Order(StringComparer.Ordinal)));
+    }
+
+    private static void WriteAtomic(string destination, Action<string> writePartial)
+    {
+        string partial = destination + ".partial";
+        try
+        {
+            writePartial(partial);
+            File.Move(partial, destination, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(partial)) File.Delete(partial);
+        }
     }
 
     /// <summary>

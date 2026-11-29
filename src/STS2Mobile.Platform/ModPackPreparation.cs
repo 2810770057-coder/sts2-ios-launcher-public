@@ -78,8 +78,14 @@ public static class ModPackPreparation
         writer.Write(new byte[FileBase]);
         var offsets = new List<long>();
         var buffer = new byte[64 * 1024];
+        long totalCopied = 0;
         foreach (var entry in kept)
         {
+            if (entry.Size > ModImport.MaxUncompressedBytes - totalCopied)
+                throw new InvalidDataException("The .pck is larger than 1 GB.");
+            if (entry.Size > input.Length - totalCopied)
+                throw new InvalidDataException("The .pck has overlapping entry data.");
+            totalCopied += entry.Size;
             Pad(output);
             offsets.Add(output.Position - FileBase);
             input.Position = entry.Offset;

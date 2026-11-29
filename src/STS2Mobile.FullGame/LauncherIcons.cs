@@ -7,13 +7,13 @@ public enum LauncherIconKind
 {
     BackChevron,
     DisclosureChevron,
-    Play,
     GameVersion,
     Cloud,
     CloudDownload,
     CloudUpload,
     Mods,
     Account,
+    Settings,
     Tools,
     About,
     Backup,
@@ -21,7 +21,6 @@ public enum LauncherIconKind
     Warning,
     Error,
     Trash,
-    Search,
     Refresh,
     Lock,
     ExternalLink,
@@ -37,7 +36,10 @@ public enum LauncherIconKind
 /// </summary>
 public static class LauncherIcons
 {
-    public static Control Make(LauncherIconKind kind, float size, Color color, float stroke = 4.2f)
+    public static Control Make(LauncherIconKind kind, float size, Color color, float stroke = 4.2f) =>
+        Make(kind, size, () => color, stroke);
+
+    public static Control Make(LauncherIconKind kind, float size, Func<Color> color, float stroke = 4.2f)
     {
         var control = new Control
         {
@@ -45,7 +47,7 @@ public static class LauncherIcons
             MouseFilter = Control.MouseFilterEnum.Ignore,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
         };
-        control.Draw += () => DrawIcon(control, kind, color, stroke);
+        control.Draw += () => DrawIcon(control, kind, color(), stroke);
         return control;
     }
 
@@ -80,10 +82,6 @@ public static class LauncherIcons
 
             case LauncherIconKind.DisclosureChevron:
                 c.DrawPolyline([new(w * 0.36f, h * 0.24f), new(w * 0.66f, h * 0.5f), new(w * 0.36f, h * 0.76f)], color, stroke * 0.9f, true);
-                break;
-
-            case LauncherIconKind.Play:
-                c.DrawColoredPolygon([new(w * 0.26f, h * 0.16f), new(w * 0.84f, h * 0.5f), new(w * 0.26f, h * 0.84f)], color);
                 break;
 
             case LauncherIconKind.GameVersion:
@@ -121,6 +119,18 @@ public static class LauncherIcons
             case LauncherIconKind.Account:
                 c.DrawArc(new(w * 0.5f, h * 0.34f), m * 0.16f, 0, Mathf.Tau, 28, color, stroke * 0.85f, true);
                 c.DrawArc(new(w * 0.5f, h * 0.86f), m * 0.30f, Mathf.Pi * 1.15f, Mathf.Pi * 1.85f, 28, color, stroke * 0.85f, true);
+                break;
+
+            case LauncherIconKind.Settings:
+                // Clean 8-tooth gear icon
+                c.DrawArc(center, m * 0.24f, 0, Mathf.Tau, 28, color, stroke * 0.85f, true);
+                c.DrawArc(center, m * 0.09f, 0, Mathf.Tau, 20, color, stroke * 0.75f, true);
+                for (int tooth = 0; tooth < 8; tooth++)
+                {
+                    float angle = tooth * Mathf.Pi / 4f;
+                    Vector2 dir = new(MathF.Cos(angle), MathF.Sin(angle));
+                    c.DrawLine(center + dir * (m * 0.27f), center + dir * (m * 0.39f), color, stroke * 0.95f, true);
+                }
                 break;
 
             case LauncherIconKind.Tools:
@@ -165,11 +175,6 @@ public static class LauncherIcons
                 c.DrawLine(new(w * 0.20f, h * 0.28f), new(w * 0.80f, h * 0.28f), color, stroke * 0.85f, true);
                 c.DrawLine(new(w * 0.38f, h * 0.18f), new(w * 0.62f, h * 0.18f), color, stroke * 0.85f, true);
                 c.DrawPolyline([new(w * 0.28f, h * 0.28f), new(w * 0.32f, h * 0.82f), new(w * 0.68f, h * 0.82f), new(w * 0.72f, h * 0.28f)], color, stroke * 0.85f, true);
-                break;
-
-            case LauncherIconKind.Search:
-                c.DrawArc(new(w * 0.44f, h * 0.44f), m * 0.24f, 0, Mathf.Tau, 28, color, stroke * 0.85f, true);
-                c.DrawLine(new(w * 0.62f, h * 0.62f), new(w * 0.82f, h * 0.82f), color, stroke, true);
                 break;
 
             case LauncherIconKind.Refresh:

@@ -48,6 +48,7 @@ NATIVE_UNITS = {
     "app_version.mm": ("C55555555555555555555555", "C66666666666666666666666", "sourcecode.cpp.objcpp"),
     "haptics.mm": ("C77777777777777777777777", "C88888888888888888888888", "sourcecode.cpp.objcpp"),
     "file_share.mm": ("C99999999999999999999999", "CAAAAAAAAAAAAAAAAAAAAAAA", "sourcecode.cpp.objcpp"),
+    "appearance.mm": ("CBBBBBBBBBBBBBBBBBBBBBBB", "CCCCCCCCCCCCCCCCCCCCCCCC", "sourcecode.cpp.objcpp"),
 }
 PHASE_FILES = {"Sources": NATIVE_UNITS}
 # iOS 27 stops an app built with its SDK during launch unless it uses the scene life cycle. The class
@@ -63,10 +64,12 @@ TRANSFORMATIONS = [
     "Compile the orientation guard that answers iOS on the app delegate level: portrait launcher, landscape game.",
     "Compile the power state reader and the launch-time render resolution choice.",
     "Adopt the scene life cycle iOS 27 requires; the scene delegate takes over the engine window.",
-    'Compile the Files picker behind the Mods screen\'s "Add mod from Files" button.',
+    "Compile the Files picker behind Mods (Import from Files / Add mod from Files) and Save backups (Import saves).",
+    "Compile the native iOS Share Sheet bridge for sharing game logs and exported save archives.",
     "Compile voice audio for imported mods and describe microphone access.",
     "Compile the app version reader for the launcher's About screen.",
     "Compile native iOS haptics feedback for launcher interactions.",
+    "Compile the native iOS appearance bridge for Light/Dark System Appearance and override.",
     "Offer the app in Open In and the Share Sheet for .zip files, imported as mods.",
 ]
 

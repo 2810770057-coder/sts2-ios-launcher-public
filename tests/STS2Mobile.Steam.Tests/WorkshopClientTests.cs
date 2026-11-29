@@ -280,4 +280,22 @@ public sealed class WorkshopDownloaderTests
     public void AnUploadOverTheSizeLimitIsRefusedBeforeDownloading() =>
         Assert.Throws<InvalidDataException>(() => WorkshopDownloader.Files(
             Manifest(File("a.pck", WorkshopDownloader.MaxBytes / 2 + 1), File("b.pck", WorkshopDownloader.MaxBytes / 2)), Folder));
+
+    [Fact]
+    public void AnUploadAtExactLimitPassesAndOverflowSizesAreRefused()
+    {
+        var exact = WorkshopDownloader.Files(Manifest(File("a.pck", (ulong)WorkshopDownloader.MaxBytes)), Folder);
+        Assert.Single(exact);
+
+        Assert.Throws<InvalidDataException>(() => WorkshopDownloader.Files(
+            Manifest(File("a.pck", (ulong)WorkshopDownloader.MaxBytes + 1)), Folder));
+        Assert.Throws<InvalidDataException>(() => WorkshopDownloader.Files(
+            Manifest(File("a.pck", (ulong)long.MaxValue + 1)), Folder));
+        Assert.Throws<InvalidDataException>(() => WorkshopDownloader.Files(
+            Manifest(File("a.pck", ulong.MaxValue)), Folder));
+        Assert.Throws<InvalidDataException>(() => WorkshopDownloader.Files(
+            Manifest(File("a.pck", (ulong)long.MaxValue), File("b.pck", (ulong)long.MaxValue)), Folder));
+        Assert.Throws<InvalidDataException>(() => WorkshopDownloader.Files(
+            Manifest(File("a.pck", 10), File("b.pck", ulong.MaxValue - 5)), Folder));
+    }
 }

@@ -262,6 +262,22 @@ class FileShareTests(unittest.TestCase):
         self.assertIn("(void *)&sts2_share_file", native)
 
 
+class AppearanceBridgeTests(unittest.TestCase):
+    def test_the_managed_host_looks_up_functions_the_native_unit_exports(self):
+        root = Path(__file__).resolve().parents[1]
+        native = (root / "src/STS2Mobile.FullGame/native/appearance.mm").read_text()
+        overlay = (root / "src/STS2Mobile.FullGame/native/setup_overlay.mm").read_text()
+        managed = (root / "src/STS2Mobile.Platform/DeviceAppearance.cs").read_text()
+        self.assertIn("appearance.mm", NATIVE_UNITS)
+        for name in ("sts2_appearance_system_is_dark", "sts2_appearance_set_override"):
+            self.assertIn(name, native)
+            self.assertIn(f'NativeExports.Find("{name}")', managed)
+            self.assertIn(f"(void *)&{name}", native)
+        self.assertIn("sts2_appearance_override", native)
+        self.assertIn("(void *)&sts2_appearance_override", native)
+        self.assertIn("sts2_appearance_override", overlay)
+
+
 class StripTests(unittest.TestCase):
     CONFIGURATIONS = (
         "\t\t\t\tMARKETING_VERSION = 1.0.0;\n"

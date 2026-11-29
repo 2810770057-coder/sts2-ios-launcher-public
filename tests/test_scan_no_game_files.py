@@ -49,12 +49,15 @@ class ScanTests(unittest.TestCase):
         atkinson = {
             "fonts/AtkinsonHyperlegibleNext.ttf.import": b"imp",
             "fonts/AtkinsonHyperlegibleMono.ttf.import": b"imp",
+            "fonts/AtkinsonHyperlegibleNext-OFL.txt": b"ofl",
+            "fonts/AtkinsonHyperlegibleMono-OFL.txt": b"ofl",
             ".godot/imported/AtkinsonHyperlegibleNext.ttf-abc.fontdata": b"font",
             ".godot/imported/AtkinsonHyperlegibleMono.ttf-def.fontdata": b"font",
         }
         self.assertEqual(scan.scan(self.ipa(pack_files=HOST_FILES | atkinson)), [])
         retired = {
             "fonts/Grenze.ttf.import": b"imp",
+            "fonts/Other-OFL.txt": b"ofl",
             ".godot/imported/Grenze.ttf-abc.fontdata": b"font",
         }
         problems = scan.scan(self.ipa(pack_files=HOST_FILES | retired))
@@ -63,6 +66,7 @@ class ScanTests(unittest.TestCase):
             [
                 "the main pack has .godot/imported/Grenze.ttf-abc.fontdata",
                 "the main pack has fonts/Grenze.ttf.import",
+                "the main pack has fonts/Other-OFL.txt",
             ],
         )
 
@@ -70,6 +74,20 @@ class ScanTests(unittest.TestCase):
         problems = scan.scan(self.ipa(others={"Payload/FullGame.app/Frameworks/x/sts2.dll": b"code"}))
         self.assertEqual(len(problems), 1)
         self.assertIn("sts2.dll", problems[0])
+
+    def test_uppercase_game_file_names_and_packs_fail(self):
+        problems = scan.scan_names(
+            [
+                "Payload/FullGame.app/STS2.DLL",
+                "Payload/FullGame.app/Other.DLL",
+                "Payload/FullGame.app/GAME.PCK",
+                "Payload/FullGame.app/FULLGAME.PCK",
+                "Payload/FullGame.app/RELEASE_INFO.JSON",
+                "Payload/FullGame.app/Audio.BANK",
+                "Payload/FullGame.app/FullGame.pck",
+            ]
+        )
+        self.assertEqual(len(problems), 6)
 
     def test_any_loose_assembly_or_second_pack_fails(self):
         problems = scan.scan(self.ipa(others={"Payload/FullGame.app/Other.dll": b"code", "Payload/FullGame.app/game.pck": b"x"}))

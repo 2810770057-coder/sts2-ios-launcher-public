@@ -1,7 +1,8 @@
 // Writes a copy of Harmony whose detour, method body reads and patch table lookups go to delegates the host installs in
-// HarmonyLib.HostDetour, which tells the host where a PatchAll or PatchCategory call starts and ends, and whose replacement
-// methods keep the custom modifiers of the methods they call (ImporterModifiers.cs) and claim no default values they do not
-// hold. Everything else is Harmony's own.
+// HarmonyLib.HostDetour, which tells the host where a PatchAll or PatchCategory call starts and ends, whose
+// AccessTools.Identifiable resolves inherited methods without MonoMod's platform backend, and whose replacement methods
+// keep the custom modifiers of the methods they call (ImporterModifiers.cs) and claim no default values they do not hold.
+// Everything else is Harmony's own.
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Mono.Cecil.Rocks;
@@ -161,7 +162,68 @@ il = createReplacement.Body.GetILProcessor();
 il.InsertBefore(copiedAttributes[0], il.Create(OpCodes.Ldc_I4, ~(int)ParameterAttributes.HasDefault & 0xFFFF));
 il.InsertBefore(copiedAttributes[0], il.Create(OpCodes.And));
 
+// AccessTools.Identifiable is the only remaining HarmonyLib call into MonoMod.Core.Platforms.PlatformTriple. On a physical
+// iPhone, uname().machine is the hardware model (for example "iPhone12,3"), which MonoMod's PlatformDetection does not match
+// to Arm64, causing MacOSSystem's constructor to throw NotImplementedException. Because detours go through HostDetour rather
+// than MonoMod's native backend, MonoMod never pins methods, so normalizing ReflectedType to DeclaringType is all that is needed.
+var accessTools = module.GetType("HarmonyLib.AccessTools") ?? throw new InvalidOperationException("HarmonyLib.AccessTools is missing.");
+var identifiable = accessTools.Methods.Single(m => m.Name == "Identifiable");
+if (!identifiable.IsStatic || !identifiable.HasBody || identifiable.Parameters.Count != 1
+    || identifiable.Parameters[0].ParameterType.FullName != "System.Reflection.MethodInfo"
+    || identifiable.ReturnType.FullName != "System.Reflection.MethodInfo"
+    || !identifiable.Body.Instructions.Any(i => i.Operand is MethodReference { Name: "get_Current" } m
+        && m.DeclaringType.FullName == "MonoMod.Core.Platforms.PlatformTriple"))
+    throw new InvalidOperationException("Unexpected AccessTools.Identifiable signature or body.");
+
+var methodInfo = identifiable.ReturnType;
+var memberInfo = new TypeReference("System.Reflection", "MemberInfo", module, module.TypeSystem.CoreLibrary);
+var systemType = new TypeReference("System", "Type", module, module.TypeSystem.CoreLibrary);
+var runtimeMethodHandle = new TypeReference("System", "RuntimeMethodHandle", module, module.TypeSystem.CoreLibrary, true);
+var runtimeTypeHandle = new TypeReference("System", "RuntimeTypeHandle", module, module.TypeSystem.CoreLibrary, true);
+var argumentNullException = new TypeReference("System", "ArgumentNullException", module, module.TypeSystem.CoreLibrary);
+var argumentNullCtor = new MethodReference(".ctor", module.TypeSystem.Void, argumentNullException) { HasThis = true };
+argumentNullCtor.Parameters.Add(new ParameterDefinition(module.TypeSystem.String));
+var getDeclaringType = new MethodReference("get_DeclaringType", systemType, memberInfo) { HasThis = true };
+var getReflectedType = new MethodReference("get_ReflectedType", systemType, memberInfo) { HasThis = true };
+var getMethodHandle = new MethodReference("get_MethodHandle", runtimeMethodHandle, methodBase) { HasThis = true };
+var getTypeHandle = new MethodReference("get_TypeHandle", runtimeTypeHandle, systemType) { HasThis = true };
+var getMethodFromHandle = new MethodReference("GetMethodFromHandle", methodBase, methodBase);
+getMethodFromHandle.Parameters.Add(new ParameterDefinition(runtimeMethodHandle));
+getMethodFromHandle.Parameters.Add(new ParameterDefinition(runtimeTypeHandle));
+
+identifiable.Body = new MethodBody(identifiable) { InitLocals = true };
+identifiable.Body.Variables.Add(new VariableDefinition(systemType));
+il = identifiable.Body.GetILProcessor();
+var nonNull = il.Create(OpCodes.Ldarg_0);
+var returnOriginal = il.Create(OpCodes.Ldarg_0);
+var done = il.Create(OpCodes.Ret);
+il.Emit(OpCodes.Ldarg_0);
+il.Emit(OpCodes.Brtrue, nonNull);
+il.Emit(OpCodes.Ldstr, "method");
+il.Emit(OpCodes.Newobj, argumentNullCtor);
+il.Emit(OpCodes.Throw);
+il.Append(nonNull);
+il.Emit(OpCodes.Callvirt, getDeclaringType);
+il.Emit(OpCodes.Stloc_0);
+il.Emit(OpCodes.Ldloc_0);
+il.Emit(OpCodes.Brfalse, returnOriginal);
+il.Emit(OpCodes.Ldarg_0);
+il.Emit(OpCodes.Callvirt, getReflectedType);
+il.Emit(OpCodes.Ldloc_0);
+il.Emit(OpCodes.Beq, returnOriginal);
+il.Emit(OpCodes.Ldarg_0);
+il.Emit(OpCodes.Callvirt, getMethodHandle);
+il.Emit(OpCodes.Ldloc_0);
+il.Emit(OpCodes.Callvirt, getTypeHandle);
+il.Emit(OpCodes.Call, getMethodFromHandle);
+il.Emit(OpCodes.Isinst, methodInfo);
+il.Emit(OpCodes.Dup);
+il.Emit(OpCodes.Brtrue, done);
+il.Emit(OpCodes.Pop);
+il.Append(returnOriginal);
+il.Append(done);
+
 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
 module.Write(args[1]);
-Console.WriteLine($"Redirected the detour, {reads} body reads and {keyed.Length} patch table lookups, batched {batched.Length} patching calls, kept method modifiers and dropped default flags without values in {args[1]}");
+Console.WriteLine($"Redirected the detour, {reads} body reads and {keyed.Length} patch table lookups, batched {batched.Length} patching calls, bypassed PlatformTriple in Identifiable, kept method modifiers and dropped default flags without values in {args[1]}");
 return 0;

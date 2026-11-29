@@ -62,25 +62,25 @@ public sealed partial class LauncherView
             visible.Add(button);
         }
         visible.Add(_back);
-        GD.Print("Version screen: ", string.Join("; ", screen.Facts.Select(fact => fact.Label + " = " + fact.Value)), screen.UpdateAvailable ? "; update available" : "");
+        if (!_refreshingTheme)
+            GD.Print("Version screen: ", string.Join("; ", screen.Facts.Select(fact => fact.Label + " = " + fact.Value)), screen.UpdateAvailable ? "; update available" : "");
         Show(null, "", form: false, navTitle: screen.Heading, visible: visible.ToArray(), logOverride: screen.Status);
+        _lastDynamicRebuild = () => ShowVersion(screen);
     }
 
     private void FillVersionFacts(VersionScreen screen)
     {
         ClearChildren(_versionFacts);
 
-        // Status banner card at top
+        // Borderless status card at top
         var statusCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        Color fill = screen.UpdateAvailable ? LauncherTheme.AccentTint : LauncherTheme.Surface;
-        Color border = screen.UpdateAvailable ? LauncherTheme.Accent : LauncherTheme.Separator;
-        statusCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(fill, border, 2, LauncherTheme.CardRadius, 32, 26));
+        statusCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 32, padY: 26));
         var statusBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         statusBox.AddThemeConstantOverride("separation", 12);
         string statusText = screen.Status;
         if (screen.UpdateAvailable)
         {
-            statusBox.AddChild(LauncherControls.Pill("Update available", LauncherTheme.Accent, LauncherTheme.Ink));
+            statusBox.AddChild(LauncherControls.Pill("Update available", LauncherTheme.Accent, LauncherTheme.OnAccent));
             if (statusText.StartsWith("Update available: ", StringComparison.Ordinal))
                 statusText = statusText["Update available: ".Length..];
         }
@@ -124,8 +124,8 @@ public sealed partial class LauncherView
             {
                 bool untested = displayValue.Contains("untested", StringComparison.OrdinalIgnoreCase);
                 top.AddChild(LauncherControls.Pill(untested ? "Untested" : "Tested",
-                    untested ? LauncherTheme.SurfaceElevated : LauncherTheme.SuccessTint,
-                    untested ? LauncherTheme.InkSecondary : LauncherTheme.Success));
+                    untested ? LauncherTheme.SurfaceElevated : LauncherTheme.SuccessFill,
+                    untested ? LauncherTheme.InkSecondary : LauncherTheme.SuccessText));
                 displayValue = StripTestedTag(displayValue);
             }
             col.AddChild(top);

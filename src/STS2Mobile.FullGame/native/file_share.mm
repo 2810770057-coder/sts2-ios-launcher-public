@@ -1,4 +1,4 @@
-// iOS's share sheet for one file, behind the launcher's "Share the game's log" button. The managed host
+// iOS's share sheet for one file, behind the launcher's "Share game log" and "Export saves" buttons. The managed host
 // (STS2Mobile.Platform/ShareSheet.cs) looks sts2_share_file up in the app by name and calls it from the
 // engine's main loop, which is UIKit's main thread.
 #import <UIKit/UIKit.h>

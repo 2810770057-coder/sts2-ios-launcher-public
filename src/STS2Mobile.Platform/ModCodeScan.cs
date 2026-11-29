@@ -46,11 +46,26 @@ internal static class ModCodeScan
     /// the runtime cannot load it.</summary>
     public static ModCodeReach Scan(Stream input)
     {
+        long budget = long.MaxValue;
+        return Scan(input, ref budget);
+    }
+
+    /// <summary>What the assembly in <paramref name="input"/> reaches while charging every decompressed byte read against
+    /// <paramref name="remainingBudget"/> before loading metadata into memory.</summary>
+    public static ModCodeReach Scan(Stream input, ref long remainingBudget)
+    {
+        if (remainingBudget < 0) throw new InvalidDataException(ModPackageImport.TooLarge);
         using var bytes = new MemoryStream();
         var buffer = new byte[81920];
-        int read;
-        while ((read = input.Read(buffer)) > 0)
+        while (true)
         {
+            int assemblyRoom = MaxBytes - (int)bytes.Length;
+            int maxRead = Math.Min(buffer.Length, assemblyRoom + 1);
+            if (remainingBudget < maxRead) maxRead = (int)remainingBudget + 1;
+            int read = input.Read(buffer, 0, maxRead);
+            if (read <= 0) break;
+            remainingBudget -= read;
+            if (remainingBudget < 0) throw new InvalidDataException(ModPackageImport.TooLarge);
             if (bytes.Length + read > MaxBytes) return ModCodeReach.TooLarge;
             bytes.Write(buffer, 0, read);
         }

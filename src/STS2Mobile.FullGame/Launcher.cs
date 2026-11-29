@@ -46,12 +46,35 @@ public partial class Launcher : Control
     // This launch's game loads mods with code, so it holds the Steam sign-in only if the player chose Steam multiplayer before Play.
     private bool _codeMods;
     private bool _steamMultiplayer;
+    private double _appearancePoll;
+    private int _screenGeneration;
+
+    private void LeaveSubScreens()
+    {
+        _screenGeneration++;
+        _onWorkshop = false;
+        _onCloudSaves = false;
+        _onBackups = false;
+        _onTools = false;
+        _selectedBackup = null;
+    }
+
+    private void EnterSubScreen(bool onTools = false, bool onCloudSaves = false, bool onBackups = false)
+    {
+        _onWorkshop = false;
+        _onTools = onTools;
+        _onCloudSaves = onCloudSaves;
+        _onBackups = onBackups;
+        if (!onBackups) _selectedBackup = null;
+    }
 
     public override void _Ready()
     {
         SessionStats.Mark("launcher-ready");
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new SessionStats());
         LauncherOrientation.UsePortrait(GetWindow());
+        LauncherTheme.SyncAppearance(LauncherFolder);
+        GD.Print($"Appearance: {LauncherAppearance.Label(LauncherTheme.ActiveMode)} ({(LauncherTheme.IsDark ? "dark" : "light")}).");
         _view = new LauncherView(this);
         GD.Print($"Screen kept on: {DisplayServer.ScreenIsKeptOn()}.");
         if (OS.GetEnvironment("STS2_SCREEN") is { Length: > 0 } preview)
@@ -66,6 +89,16 @@ public partial class Launcher : Control
         }
         _view.ShowWorking("Preparing the game...");
         StartupAsync().FireAndForget("Launcher startup");
+    }
+
+    private void PollAppearance(double delta)
+    {
+        if (_gameStarted) return;
+        _appearancePoll += delta;
+        if (_appearancePoll < 0.25) return;
+        _appearancePoll = 0;
+        if (LauncherTheme.PollSystemAppearance()) _view?.RefreshTheme();
+        _view?.RefreshSafeArea();
     }
 
     public override void _Input(InputEvent @event)
@@ -142,6 +175,7 @@ public partial class Launcher : Control
         _view.ManageRequested += ShowManage;
         _view.ModsToggleRequested += ToggleMods;
         WireMods();
+        WireSettings();
         WireTools();
         WireBackups();
         _view.VersionActionRequested += OnVersionAction;
@@ -330,10 +364,7 @@ public partial class Launcher : Control
     private void ShowEntry(string? message = null, bool failed = false)
     {
         _settled = true;
-        _onWorkshop = false;
-        _onCloudSaves = false;
-        _onBackups = false;
-        _selectedBackup = null;
+        LeaveSubScreens();
         bool underWay = _installer.Pending != null;
         // The player left a download or it stopped: the game that was here may be gone.
         if (underWay) _noGameReason ??= NoGame;
@@ -372,6 +403,7 @@ public partial class Launcher : Control
     private async Task RunAsync(SetupStep? step, string status, Func<CancellationToken, Task> signIn, Func<CancellationToken, Task> then)
     {
         if (_attempt != null) return;
+        _screenGeneration++;
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         _attempt = attempt;
         // Something new has started, so how the last thing ended no longer applies.
@@ -387,6 +419,7 @@ public partial class Launcher : Control
         {
             if (_onCloudSaves) await OpenCloudSavesAsync();
             else if (_onBackups) await OpenBackupsAsync();
+            else if (_onTools) await OpenToolsAsync();
             else ShowEntry();
         }
         catch (Exception error)
@@ -484,7 +517,11 @@ public partial class Launcher : Control
         ShowAccount();
     }
 
-    private void ShowAccount() => _view.ShowAccount(_login.AccountName, _login.LockToken, _login.TokenLocked);
+    private void ShowAccount()
+    {
+        LeaveSubScreens();
+        _view.ShowAccount(_login.AccountName, _login.LockToken, _login.TokenLocked);
+    }
 
     private async Task StartGameAsync(CancellationToken attempt)
     {
@@ -511,10 +548,12 @@ public partial class Launcher : Control
         if (connection != null) _lobbies = new SteamLobbies(connection, _login.SteamId, GodotSteamLogger.Instance);
         RuntimeServices.BindLobbies(_lobbies);
         SessionStats.Mark("game-start");
+        try { GameLog.MarkGameLaunchStarted(ProjectSettings.GlobalizePath("user://")); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { GD.PushWarning("Could not mark game launch log: " + error.Message); }
         try
         {
             var graphics = PhoneGraphicsSettings.Load(ProjectSettings.GlobalizePath("user://" + PhoneGraphicsSettings.FileName));
-            await LauncherOrientation.UseGameAsync(GetWindow(), graphics.StartInPortrait);
+            await LauncherOrientation.UseGameAsync(GetWindow(), graphics.StartInPortrait, graphics.ScreenFit);
             await StartEntryAsync();
         }
         catch when (_entry?.GameCreated != true)
@@ -640,7 +679,15 @@ public partial class Launcher : Control
     {
         // Against the progress lines' times, these show whether iOS really stopped the work while the player was away.
         if (what == NotificationApplicationPaused) GD.Print($"App left at {DateTime.Now:HH:mm:ss}.");
-        else if (what == NotificationApplicationResumed) GD.Print($"App back at {DateTime.Now:HH:mm:ss}.");
+        else if (what == NotificationApplicationResumed)
+        {
+            GD.Print($"App back at {DateTime.Now:HH:mm:ss}.");
+            if (!_gameStarted)
+            {
+                if (LauncherTheme.SyncAppearance(LauncherFolder)) _view?.RefreshTheme();
+                _view?.RefreshSafeArea();
+            }
+        }
         if (what == NotificationApplicationPaused && _gameStarted) _entry!.FlushSaves();
     }
 

@@ -240,7 +240,7 @@ def source_fingerprint(paths: list[Path]) -> dict[str, str]:
                 not file.name.endswith(".uid")
                 and file.name not in {"icon.png", "icon.png.import", "release_info.json"}
                 and file.is_file()
-                and not {"bin", "obj", ".godot", "__pycache__", "staged", "addons", "warmup"}
+                and not {"bin", "obj", ".godot", "__pycache__", "staged", "addons"}
                 & set(file.relative_to(ROOT).parts)
             ):
                 result[str(file.relative_to(ROOT))] = digest(file)
