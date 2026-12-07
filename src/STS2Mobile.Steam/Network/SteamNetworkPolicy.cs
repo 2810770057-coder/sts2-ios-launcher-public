@@ -22,7 +22,11 @@ public static class SteamNetworkPolicy
         "steamchina.com",
         "eccdnx.com",
         "pphimalayanrt.com",
-        "bscstorage.net"
+        "bscstorage.net",
+        "clngaa.com",
+        "pinyuncloud.com",
+        "8686c.com",
+        "akamaihd.net"
     ];
 
     // Steam Cloud keeps file contents with three storage providers and gives the signed-in client a
