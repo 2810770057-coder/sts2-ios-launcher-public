@@ -67,10 +67,12 @@ public sealed class SteamOnlyHandler : DelegatingHandler
                 break;
         }
         // Prevent an allowed destination from tunnelling a different virtual host.
-        if (request.Headers.Host is { } host &&
-            !string.Equals(host, request.RequestUri!.IdnHost, StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(host, request.RequestUri.IdnHost + ":443", StringComparison.OrdinalIgnoreCase))
-            throw new NetworkPolicyException(NetworkPolicyFailure.HostOverride, SteamNetworkPolicy.DescribeDestination(request.RequestUri));
+        if (request.Headers.Host is { } host)
+        {
+            string hostName = host.EndsWith(":443", StringComparison.Ordinal) ? host[..^4] : host.EndsWith(":80", StringComparison.Ordinal) ? host[..^3] : host;
+            if (!string.Equals(hostName, request.RequestUri!.IdnHost, StringComparison.OrdinalIgnoreCase) && !SteamNetworkPolicy.IsAllowedHost(hostName))
+                throw new NetworkPolicyException(NetworkPolicyFailure.HostOverride, SteamNetworkPolicy.DescribeDestination(request.RequestUri));
+        }
     }
 
     private static HttpResponseMessage RejectRedirect(HttpResponseMessage response)
