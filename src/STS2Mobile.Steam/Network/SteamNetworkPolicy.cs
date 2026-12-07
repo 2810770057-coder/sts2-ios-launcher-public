@@ -17,7 +17,12 @@ public static class SteamNetworkPolicy
         "steamstatic.com",
         // Valve's connection-manager hosts. Steam's own directory (api.steampowered.com) returns
         // only names under this domain, so no sign-in, ownership check or cloud call works without it.
-        "steamserver.net"
+        "steamserver.net",
+        "akamaized.net",
+        "steamchina.com",
+        "eccdnx.com",
+        "pphimalayanrt.com",
+        "bscstorage.net"
     ];
 
     // Steam Cloud keeps file contents with three storage providers and gives the signed-in client a
@@ -37,7 +42,8 @@ public static class SteamNetworkPolicy
         // Google Cloud Storage
         new(@"^steamcloud-[a-z0-9]+(?:-[a-z0-9]+)*\.storage\.googleapis\.com\z", RegexOptions.CultureInvariant),
         // Microsoft Azure Blob Storage (account names are at most 24 lowercase letters and digits)
-        new(@"^steamcloud[a-z0-9]{1,14}\.blob\.core\.windows\.net\z", RegexOptions.CultureInvariant)
+        new(@"^steamcloud[a-z0-9]{1,14}\.blob\.core\.windows\.net\z", RegexOptions.CultureInvariant),
+        new(@"^steamcloud-[a-z0-9]+(?:-[a-z0-9]+)*\.oss-[a-z0-9-]+\.aliyuncs\.com\z", RegexOptions.CultureInvariant)
     ];
 
     public static bool IsAllowedHost(string? host)
@@ -59,8 +65,8 @@ public static class SteamNetworkPolicy
     public static bool IsAllowed(Uri? uri)
     {
         return uri is { IsAbsoluteUri: true } &&
-            (uri.Scheme == "https" || uri.Scheme == "wss") &&
-            uri.Port == 443 && string.IsNullOrEmpty(uri.UserInfo) &&
+            (((uri.Scheme == "https" || uri.Scheme == "wss") && uri.Port == 443) || (uri.Scheme == "http" && uri.Port == 80)) &&
+            string.IsNullOrEmpty(uri.UserInfo) &&
             string.IsNullOrEmpty(uri.Fragment) && IsAllowedHost(uri.IdnHost);
     }
 
