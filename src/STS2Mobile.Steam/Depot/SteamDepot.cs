@@ -80,7 +80,7 @@ public sealed class SteamDepot : IDepotChunkSource, IDisposable
         IsUsable(server.Protocol == Server.ConnectionProtocol.HTTPS, server.Host, server.Port, server.UseAsProxy, server.SteamChinaOnly, server.AllowedAppIds, appId);
 
     public static bool IsUsable(bool https, string? host, int port, bool proxy, bool chinaOnly, uint[]? allowedApps, uint appId) =>
-        https && port == 443 && !proxy && !chinaOnly && SteamNetworkPolicy.IsAllowedHost(host)
+        ((https && port == 443) || (!https && port == 80)) && !proxy && SteamNetworkPolicy.IsAllowedHost(host)
         && (allowedApps is not { Length: > 0 } || allowedApps.Contains(appId));
 
     public void Dispose() => _cdn.Dispose();
