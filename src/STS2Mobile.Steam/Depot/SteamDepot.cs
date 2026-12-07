@@ -36,8 +36,8 @@ public sealed class SteamDepot : IDepotChunkSource, IDisposable
             var keyResult = await connection.Apps.GetDepotDecryptionKey(depotId, appId).ToTask().WaitAsync(cancellationToken).ConfigureAwait(false);
             if (keyResult.Result != EResult.OK) throw new UnauthorizedAccessException("Steam refused the depot's key: " + keyResult.Result);
             var content = connection.Content;
-            var usable = (await content.GetServersForSteamPipe().WaitAsync(cancellationToken).ConfigureAwait(false))
-                .Where(server => IsUsable(server, appId)).OrderBy(server => server.WeightedLoad).ToList();
+            var usable = (await content.GetServersForSteamPipe(47u).WaitAsync(cancellationToken).ConfigureAwait(false))
+                .Where(server => IsUsable(server, appId) && !server.SteamChinaOnly).OrderBy(server => server.WeightedLoad).ToList();
             var preferred = usable.Where(s => s.Host != null && !s.Host.StartsWith("fastly.", StringComparison.OrdinalIgnoreCase) && !s.Host.StartsWith("google", StringComparison.OrdinalIgnoreCase)).ToList();
             var servers = (preferred.Count > 0 ? preferred : usable).Take(MaxServers).ToList();
             if (servers.Count == 0) throw new InvalidOperationException("Steam offered no content server this app may use.");
