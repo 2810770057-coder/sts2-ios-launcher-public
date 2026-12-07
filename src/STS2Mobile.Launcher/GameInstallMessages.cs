@@ -118,7 +118,7 @@ public static class GameInstallMessages
             IOException { HResult: 28 } => $"This {device} ran out of space, so the download stopped." + rest,
             UnauthorizedAccessException => "Steam refused the download (" + error.Message + ").",
             InvalidDataException => "The downloaded game was not what this app expects (" + error.Message + ").",
-            _ when IsNetwork(error) => "The download stopped because Steam could not be reached. Check the connection and try again." + rest,
+            _ when IsNetwork(error) => $"The download stopped because Steam could not be reached ({error.GetType().Name}: {error.Message}). Check the connection and try again." + rest,
             _ => "Something went wrong and the download stopped (" + error.GetType().Name + "). Try again." + rest,
         };
     }
