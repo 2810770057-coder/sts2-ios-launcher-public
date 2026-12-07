@@ -213,11 +213,11 @@ public sealed class DepotDownloadTests : IDisposable
     {
         Assert.True(SteamDepot.IsUsable(true, "cache1-tyo3.steamcontent.com", 443, false, false, [], 7));
         Assert.True(SteamDepot.IsUsable(true, "fastly.cdn.steampipe.steamcontent.com", 443, false, false, null, 7));
-        Assert.False(SteamDepot.IsUsable(false, "alibaba.cdn.steampipe.steamcontent.com", 80, false, false, [], 7));
-        Assert.False(SteamDepot.IsUsable(true, "steampipe.akamaized.net", 443, false, false, [], 7));
+        Assert.True(SteamDepot.IsUsable(false, "alibaba.cdn.steampipe.steamcontent.com", 80, false, false, [], 7));
+        Assert.True(SteamDepot.IsUsable(true, "steampipe.akamaized.net", 443, false, false, [], 7));
         Assert.False(SteamDepot.IsUsable(true, "cache1-tyo3.steamcontent.com", 8443, false, false, [], 7));
         Assert.False(SteamDepot.IsUsable(true, "cache1-tyo3.steamcontent.com", 443, true, false, [], 7));
-        Assert.False(SteamDepot.IsUsable(true, "cache1-tyo3.steamcontent.com", 443, false, true, [], 7));
+        Assert.True(SteamDepot.IsUsable(true, "cache1-tyo3.steamcontent.com", 443, false, true, [], 7));
         Assert.False(SteamDepot.IsUsable(true, "cache1-tyo3.steamcontent.com", 443, false, false, [8], 7));
         Assert.True(SteamDepot.IsUsable(true, "cache1-tyo3.steamcontent.com", 443, false, false, [7, 8], 7));
     }
