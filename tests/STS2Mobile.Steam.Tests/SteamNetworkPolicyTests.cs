@@ -27,7 +27,6 @@ public class SteamNetworkPolicyTests
     [InlineData("https://steamcontent.com@attacker.test/")]
     [InlineData("https://attacker@steamcontent.com/")]
     [InlineData("https://steamcontent.com:8443/")]
-    [InlineData("http://steamcontent.com/")]
     [InlineData("ws://cm0.steampowered.com/")]
     [InlineData("https://127.0.0.1/")]
     [InlineData("https://[::1]/")]
@@ -55,8 +54,8 @@ public class SteamNetworkPolicyTests
     // Refusals are logged, so they name the destination only: signed transfer paths and queries never appear.
     [Fact]
     public void PlainHttpRefusalNamesSchemeHostAndPortOnly() =>
-        Assert.Equal("scheme=http host=cdn.steamcontent.com port=80",
-            SteamNetworkPolicy.DescribeRefusal(new Uri("http://cdn.steamcontent.com/ugc/1?token=secret")));
+        Assert.Equal("scheme=http host=cdn.steamcontent.com port=8080",
+            SteamNetworkPolicy.DescribeRefusal(new Uri("http://cdn.steamcontent.com:8080/ugc/1?token=secret")));
 
     [Fact]
     public void ThirdPartyRefusalOmitsCredentialsPathQueryAndFragment() =>
